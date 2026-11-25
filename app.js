@@ -870,20 +870,18 @@ class VstepApp {
         if (masterCodes.includes(code)) return true;
 
         if (code === 'CB219') {
-            // Lớp CB219: Mở tất cả dạng câu hỏi PART 01 (trừ phần luyện tập) và mở TỪ VỰNG PART 01
-            if (partNum === 'part1-vocab' || (partNum === 1 && id === 'vocab')) return true;
-            if (partNum === 1) {
-                if (!id) return true; // Cho phép xem giao diện Part 01
-                if (isTheory) return true; // Mở hết tất cả dạng bài lý thuyết (Dạng 01 - Dạng 06)
-            }
+            // Lớp CB219: Mở toàn bộ PART 01 (bao gồm tất cả dạng bài lý thuyết Dạng 01-06, các bài luyện tập và từ vựng Part 01)
+            if (partNum === 1 || partNum === 'part1-vocab') return true;
             return false;
         }
 
         if (code === 'CB220') {
-            // Lớp CB220: Mở khóa DẠNG 01 và DẠNG 02 của PART 01, còn lại tất cả đều khóa (bao gồm Từ vựng Part 01)
+            // Lớp CB220: Mở câu hỏi lý thuyết Dạng 01 - Dạng 04 (đến hết câu hỏi danh tính) và TỪ VỰNG PART 01
+            if (partNum === 'part1-vocab' || (partNum === 1 && id === 'vocab')) return true;
             if (partNum === 1) {
                 if (!id) return true; // Cho phép xem giao diện Part 01
-                if (isTheory && (id === 'p1_type_01' || id === 'p1_type_02')) return true; // Mở Dạng 01 & Dạng 02
+                const allowedTypes = ['p1_type_01', 'p1_type_02', 'p1_type_03', 'p1_type_04'];
+                if (isTheory && allowedTypes.includes(id)) return true;
             }
             return false;
         }
