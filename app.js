@@ -870,8 +870,15 @@ class VstepApp {
         if (masterCodes.includes(code)) return true;
 
         if (code === 'CB219') {
-            // Lớp CB219: Mở toàn bộ PART 01 (bao gồm tất cả dạng bài lý thuyết Dạng 01-06, các bài luyện tập và từ vựng Part 01)
+            // Lớp CB219: Mở toàn bộ PART 01 (lý thuyết, luyện tập, từ vựng) và mở PART 02 đến hết PRACTICE 03 (bao gồm Lý thuyết & Từ vựng Part 02)
             if (partNum === 1 || partNum === 'part1-vocab') return true;
+            if (partNum === 2) {
+                if (!id) return true; // Mở khóa giao diện Part 02 (Lý thuyết & Từ vựng Part 02)
+                if (!isTheory && id.startsWith('p2_practice_')) {
+                    const pNum = parseInt(id.replace('p2_practice_', ''), 10);
+                    if (pNum <= 3) return true; // Chỉ mở tới PRACTICE 03 của PART 02
+                }
+            }
             return false;
         }
 
