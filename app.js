@@ -876,12 +876,11 @@ class VstepApp {
         }
 
         if (code === 'CB220') {
-            // Lớp CB220: Mở câu hỏi lý thuyết Dạng 01 - Dạng 04 (đến hết câu hỏi danh tính) và TỪ VỰNG PART 01
+            // Lớp CB220: Mở toàn bộ PART 01 (tất cả dạng bài lý thuyết Dạng 01 - Dạng 06 và TỪ VỰNG PART 01), khóa 4 bài Luyện tập (Practice)
             if (partNum === 'part1-vocab' || (partNum === 1 && id === 'vocab')) return true;
             if (partNum === 1) {
                 if (!id) return true; // Cho phép xem giao diện Part 01
-                const allowedTypes = ['p1_type_01', 'p1_type_02', 'p1_type_03', 'p1_type_04'];
-                if (isTheory && allowedTypes.includes(id)) return true;
+                if (isTheory) return true; // Mở hết tất cả dạng bài lý thuyết (Dạng 01 - Dạng 06)
             }
             return false;
         }
