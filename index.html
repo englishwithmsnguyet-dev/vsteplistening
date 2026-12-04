@@ -11,7 +11,7 @@
     <!-- Stylesheet -->
     <!-- FontAwesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="styles.css?v=20261205_v01">
+    <link rel="stylesheet" href="styles.css?v=20261205_v02">
     <link rel="stylesheet" href="flower_garden.css?v=20261105_v20">
 </head>
 <body>
@@ -899,7 +899,7 @@
                                 </button>
                                 <button type="button" class="dt-mode-btn" data-mode="full" id="dt-mode-full">
                                     <i class="fa-solid fa-keyboard"></i>
-                                    <span>Chép toàn bộ (Full)</span>
+                                    <span>Chép từng câu (Full)</span>
                                 </button>
                             </div>
                         </div>
@@ -953,8 +953,8 @@
                                 <span><kbd>Alt</kbd> + <kbd>→</kbd> Tua tới 3s</span>
                                 <span id="dt-ab-status" class="dt-ab-status hidden"></span>
                             </div>
-                            <audio id="dt-native-audio" preload="auto"></audio>
                         </div>
+                        <audio id="dt-native-audio" preload="auto"></audio>
 
                         <!-- Mode-Specific Sub-Toolbar -->
                         <div class="dt-options-bar glass-card" id="dt-options-bar">
@@ -978,19 +978,27 @@
                                 </div>
                             </div>
 
-                            <!-- Full Dictation Controls -->
+                            <!-- Full Dictation Controls (Sentence-by-Sentence) -->
                             <div class="dt-full-controls hidden" id="dt-full-controls">
                                 <div class="dt-option-group">
-                                    <span class="dt-option-label">Kiểu hiển thị:</span>
-                                    <div class="dt-diff-pills" id="dt-full-layout-pills">
-                                        <button type="button" class="dt-diff-pill active" data-layout="segmented">Chia từng câu / đoạn</button>
-                                        <button type="button" class="dt-diff-pill" data-layout="whole">Chép cả bài</button>
+                                    <span class="dt-option-label">Tốc độ đọc:</span>
+                                    <div class="dt-diff-pills" id="dt-full-speed-pills">
+                                        <button type="button" class="dt-diff-pill" data-speed="0.6">0.6x</button>
+                                        <button type="button" class="dt-diff-pill" data-speed="0.75">0.75x</button>
+                                        <button type="button" class="dt-diff-pill" data-speed="0.85">0.85x</button>
+                                        <button type="button" class="dt-diff-pill active" data-speed="1">1.0x</button>
+                                        <button type="button" class="dt-diff-pill" data-speed="1.25">1.25x</button>
                                     </div>
                                 </div>
                                 <div class="dt-option-actions">
-                                    <button type="button" class="dt-tool-btn" id="dt-full-hint-btn" title="Gợi ý từ tiếp theo còn thiếu trong đoạn đang gõ">
-                                        <i class="fa-solid fa-wand-magic-sparkles"></i> Gợi ý từ tiếp theo
-                                    </button>
+                                    <label class="dt-toggle-label">
+                                        <input type="checkbox" id="dt-full-loop-toggle">
+                                        <span>Lặp câu hiện tại</span>
+                                    </label>
+                                    <label class="dt-toggle-label">
+                                        <input type="checkbox" id="dt-full-autoplay-toggle" checked>
+                                        <span>Tự phát khi chuyển câu</span>
+                                    </label>
                                 </div>
                             </div>
 
@@ -1017,8 +1025,8 @@
                                 <div class="dt-vi-content" id="dt-vi-content"></div>
                             </div>
 
-                            <!-- Action Footer -->
-                            <div class="dt-workspace-actions">
+                            <!-- Action Footer (used in Fill-in-the-Blanks mode) -->
+                            <div class="dt-workspace-actions" id="dt-workspace-actions">
                                 <div class="dt-progress-indicator" id="dt-progress-indicator">Đã điền: 0 / 0</div>
                                 <div class="dt-action-buttons">
                                     <button type="button" class="btn btn-secondary" id="dt-reset-btn">
@@ -1145,13 +1153,14 @@
     <script src="data.js?v=14"></script>
     <script src="mock_test_data.js?v=11"></script>
     <script src="vocab_data.js?v=5"></script>
-    <script src="dictation.js?v=20261205_v01"></script>
-    <script src="app.js?v=20261205_v01"></script>
+    <script src="dictation_timestamps.js?v=20261205_v02"></script>
+    <script src="dictation.js?v=20261205_v02"></script>
+    <script src="app.js?v=20261205_v02"></script>
     <script src="flower_definitions.js?v=20261105_v20"></script>
     <script src="flower_garden.js?v=20261105_v20"></script>
 
 <!-- VSTEP-ACCESS-TRACKER:START -->
-<script src="vstep_access_tracker.js?v=2026120501" data-site-id="vsteplistening" data-site-name="LISTENING VSTEP"></script>
+<script src="vstep_access_tracker.js?v=2026120502" data-site-id="vsteplistening" data-site-name="LISTENING VSTEP"></script>
 <!-- VSTEP-ACCESS-TRACKER:END -->
 </body>
 </html>
