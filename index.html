@@ -11,7 +11,7 @@
     <!-- Stylesheet -->
     <!-- FontAwesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="styles.css?v=20261205_v03">
+    <link rel="stylesheet" href="styles.css?v=20261205_v04">
     <link rel="stylesheet" href="flower_garden.css?v=20261105_v20">
 </head>
 <body>
@@ -856,20 +856,24 @@
                     <!-- Filter & Search Bar -->
                     <div class="dictation-toolbar">
                         <div class="dictation-filter-tabs" id="dictation-filter-tabs">
-                            <button type="button" class="dt-filter-btn active" data-filter="all">Tất cả</button>
-                            <button type="button" class="dt-filter-btn" data-filter="p1-theory">Part 1 · Lý thuyết (Ngắn)</button>
-                            <button type="button" class="dt-filter-btn" data-filter="p1-practice">Part 1 · Đề tổng hợp</button>
-                            <button type="button" class="dt-filter-btn" data-filter="p2">Part 2 · Hội thoại dài</button>
-                            <button type="button" class="dt-filter-btn" data-filter="p3">Part 3 · Bài nói dài</button>
+                            <button type="button" class="dt-filter-btn active" data-filter="part1" id="dt-tab-part1">
+                                <span class="dt-tab-badge">P1</span> PART 01
+                            </button>
+                            <button type="button" class="dt-filter-btn" data-filter="part2" id="dt-tab-part2">
+                                <span class="dt-tab-badge">P2</span> PART 02
+                            </button>
+                            <button type="button" class="dt-filter-btn" data-filter="part3" id="dt-tab-part3">
+                                <span class="dt-tab-badge">P3</span> PART 03
+                            </button>
                         </div>
                         <div class="dictation-search-wrap">
                             <i class="fa-solid fa-magnifying-glass"></i>
-                            <input type="text" id="dictation-search-input" placeholder="Tìm bài nghe chép chính tả...">
+                            <input type="text" id="dictation-search-input" placeholder="Tìm nhanh bài nghe chép chính tả...">
                         </div>
                     </div>
 
-                    <!-- Catalog Grid -->
-                    <div class="dictation-catalog-grid" id="dictation-catalog-grid">
+                    <!-- Catalog Sections (Organized by Part) -->
+                    <div class="dictation-catalog-sections" id="dictation-catalog-grid">
                         <!-- Dynamically rendered -->
                     </div>
                 </section>
@@ -1153,8 +1157,8 @@
     <script src="data.js?v=14"></script>
     <script src="mock_test_data.js?v=11"></script>
     <script src="vocab_data.js?v=5"></script>
-    <script src="dictation_timestamps.js?v=20261205_v03"></script>
-    <script src="dictation.js?v=20261205_v03"></script>
+    <script src="dictation_timestamps.js?v=20261205_v04"></script>
+    <script src="dictation.js?v=20261205_v04"></script>
     <script src="app.js?v=20261205_v02"></script>
     <script src="flower_definitions.js?v=20261105_v20"></script>
     <script src="flower_garden.js?v=20261105_v20"></script>

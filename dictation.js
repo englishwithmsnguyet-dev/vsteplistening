@@ -12,7 +12,7 @@ class DictationManager {
     constructor(app) {
         this.app = app;
         this.catalog = [];
-        this.filter = 'all';
+        this.filter = 'part1';
         this.searchQuery = '';
         this.progress = this.loadProgress();
 
@@ -37,6 +37,7 @@ class DictationManager {
         this.clipActive = false; // true when playing a cut sentence clip [clipStart, clipEnd]
         this.clipStart = 0;
         this.clipEnd = 0;
+        this.clipRafId = null;
 
         // Full-track Audio / A-B loop state (Blanks mode)
         this.audio = null;
@@ -358,6 +359,9 @@ class DictationManager {
                         part: 1,
                         unlockId: t.id,
                         isTheory: true,
+                        groupId: t.id,
+                        groupTitle: t.title,
+                        exampleLabel: `Example ${exNum}`,
                         badge: 'Part 1 · Lý thuyết',
                         title: `${t.title} — Example ${exNum}`,
                         subtitle: this.stripHtml(ex.question) || 'Đoạn hội thoại / thông báo ngắn',
@@ -462,8 +466,120 @@ class DictationManager {
     }
 
     /* ======================================================================
-       CATALOG RENDERING
+       CATALOG RENDERING (CLEANLY ORGANIZED BY PART 01 / PART 02 / PART 03)
        ====================================================================== */
+    renderPracticeCardHtml(item, tsMap) {
+        const unlocked = this.isLessonUnlocked(item);
+        const best = this.progress.bestScores[item.id];
+        const tsInfo = tsMap[item.id];
+        const sentCount = tsInfo && Array.isArray(tsInfo.sentences) ? tsInfo.sentences.length : 0;
+
+        const statusBadge = !unlocked
+            ? `<span class="dt-lock-pill"><i class="fa-solid fa-lock"></i> Đang khóa</span>`
+            : best
+                ? `<span class="dt-score-pill"><i class="fa-solid fa-circle-check"></i> ${best.percent}%</span>`
+                : '';
+
+        const subMeta = sentCount > 0
+            ? `${sentCount} câu cắt sẵn · ~${item.wordCount} từ`
+            : `~${item.wordCount} từ`;
+
+        return `
+            <div class="dt-catalog-card ${!unlocked ? 'locked' : ''} ${best ? 'completed' : ''}" data-lesson-id="${item.id}">
+                <div class="dt-card-top">
+                    <span class="dt-part-tag ${item.category}">${item.badge}</span>
+                    ${statusBadge}
+                </div>
+                <h4 class="dt-card-title">${this.escapeHtml(item.title)}</h4>
+                <p class="dt-card-sub">${this.escapeHtml(item.subtitle)}</p>
+                <div class="dt-card-footer">
+                    <span><i class="fa-solid fa-scissors"></i> ${subMeta}</span>
+                    <span class="dt-card-cta">
+                        ${unlocked ? 'Luyện ngay <i class="fa-solid fa-arrow-right"></i>' : 'Mở khóa <i class="fa-solid fa-key"></i>'}
+                    </span>
+                </div>
+            </div>
+        `;
+    }
+
+    renderPart1TheoryGroupedHtml(theoryItems, tsMap) {
+        // Group 24 examples neatly into 6 Dạng cards
+        const groupMap = new Map();
+        theoryItems.forEach(item => {
+            const gId = item.groupId || item.unlockId;
+            if (!groupMap.has(gId)) {
+                groupMap.set(gId, {
+                    groupId: gId,
+                    groupTitle: item.groupTitle || item.title,
+                    items: []
+                });
+            }
+            groupMap.get(gId).items.push(item);
+        });
+
+        const cardsHtml = Array.from(groupMap.values()).map((grp, idx) => {
+            const first = grp.items[0];
+            const unlocked = this.isLessonUnlocked(first);
+            const doneCount = grp.items.filter(it => this.progress.bestScores[it.id]).length;
+            const statusBadge = !unlocked
+                ? `<span class="dt-lock-pill"><i class="fa-solid fa-lock"></i> Đang khóa</span>`
+                : doneCount > 0
+                    ? `<span class="dt-score-pill"><i class="fa-solid fa-circle-check"></i> ${doneCount}/${grp.items.length}</span>`
+                    : `<span class="dt-ex-chip-meta">${grp.items.length} bài ngắn</span>`;
+
+            // Split "Dạng 01: CÂU HỎI..." cleanly into badge + title
+            const titleParts = grp.groupTitle.split(':');
+            const dangTag = titleParts.length > 1 ? titleParts[0].trim() : `Dạng 0${idx + 1}`;
+            const dangName = titleParts.length > 1 ? titleParts.slice(1).join(':').trim() : grp.groupTitle;
+
+            const chipsHtml = grp.items.map(it => {
+                const best = this.progress.bestScores[it.id];
+                const tsInfo = tsMap[it.id];
+                const sCount = tsInfo && Array.isArray(tsInfo.sentences) ? tsInfo.sentences.length : 0;
+                const rightMeta = !unlocked
+                    ? `<i class="fa-solid fa-lock"></i>`
+                    : best
+                        ? `✓ ${best.percent}%`
+                        : (sCount ? `${sCount} câu` : 'Luyện');
+
+                return `
+                    <button type="button" class="dt-example-chip ${best ? 'done' : ''} ${!unlocked ? 'locked' : ''}" data-lesson-id="${it.id}">
+                        <span>${this.escapeHtml(it.exampleLabel || it.title)}</span>
+                        <span class="dt-ex-chip-meta">${rightMeta}</span>
+                    </button>
+                `;
+            }).join('');
+
+            return `
+                <div class="dt-theory-group-card ${!unlocked ? 'locked' : ''}">
+                    <div class="dt-theory-group-head">
+                        <div>
+                            <span class="dt-part-tag p1-theory">${this.escapeHtml(dangTag)}</span>
+                            <h4 class="dt-theory-group-title">${this.escapeHtml(dangName)}</h4>
+                        </div>
+                        ${statusBadge}
+                    </div>
+                    <div class="dt-example-chips-grid">
+                        ${chipsHtml}
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        return `<div class="dt-theory-group-grid">${cardsHtml}</div>`;
+    }
+
+    updatePartTabCounts() {
+        [1, 2, 3].forEach(partNum => {
+            const btn = document.getElementById(`dt-tab-part${partNum}`);
+            if (!btn) return;
+            const partItems = this.catalog.filter(it => it.part === partNum);
+            const unlocked = partItems.filter(it => this.isLessonUnlocked(it)).length;
+            const lockIcon = unlocked === 0 ? ' <i class="fa-solid fa-lock" style="font-size:0.72rem;opacity:0.75;"></i>' : '';
+            btn.innerHTML = `<span class="dt-tab-badge">P${partNum}</span> PART 0${partNum} <span class="dt-tab-count">(${unlocked}/${partItems.length})</span>${lockIcon}`;
+        });
+    }
+
     renderCatalog() {
         const grid = document.getElementById('dictation-catalog-grid');
         if (!grid) return;
@@ -486,65 +602,104 @@ class DictationManager {
         if (elUnl) elUnl.textContent = `${unlockedCount}/${this.catalog.length}`;
         if (elAvg) elAvg.textContent = `${avgPercent}%`;
 
-        const q = (this.searchQuery || '').toLowerCase().trim();
-        const filtered = this.catalog.filter(item => {
-            if (this.filter !== 'all' && item.category !== this.filter) return false;
-            if (q) {
-                const haystack = `${item.title} ${item.subtitle} ${item.badge}`.toLowerCase();
-                if (!haystack.includes(q)) return false;
-            }
-            return true;
-        });
-
-        if (!filtered.length) {
-            grid.innerHTML = `
-                <div class="dt-empty-state">
-                    <i class="fa-solid fa-magnifying-glass" style="font-size: 2rem; margin-bottom: 10px; opacity: 0.5;"></i>
-                    <p>Không tìm thấy bài nghe chép chính tả phù hợp với từ khóa của bạn.</p>
-                </div>
-            `;
-            return;
-        }
+        this.updatePartTabCounts();
 
         const tsMap = window.VSTEP_DICTATION_TIMESTAMPS || {};
+        const q = (this.searchQuery || '').toLowerCase().trim();
 
-        grid.innerHTML = filtered.map(item => {
-            const unlocked = this.isLessonUnlocked(item);
-            const best = this.progress.bestScores[item.id];
-            const tsInfo = tsMap[item.id];
-            const sentCount = tsInfo && Array.isArray(tsInfo.sentences) ? tsInfo.sentences.length : 0;
-
-            const statusBadge = !unlocked
-                ? `<span class="dt-lock-pill"><i class="fa-solid fa-lock"></i> Đang khóa</span>`
-                : best
-                    ? `<span class="dt-score-pill"><i class="fa-solid fa-circle-check"></i> ${best.percent}%</span>`
-                    : '';
-
-            const subMeta = sentCount > 0
-                ? `${sentCount} câu cắt sẵn · ~${item.wordCount} từ`
-                : `~${item.wordCount} từ`;
-
-            return `
-                <div class="dt-catalog-card ${!unlocked ? 'locked' : ''} ${best ? 'completed' : ''}" data-lesson-id="${item.id}">
-                    <div class="dt-card-top">
-                        <span class="dt-part-tag ${item.category}">${item.badge}</span>
-                        ${statusBadge}
+        // If user typed a search query, search across ALL parts cleanly
+        if (q) {
+            const matched = this.catalog.filter(item => {
+                const haystack = `${item.title} ${item.subtitle} ${item.badge} ${item.groupTitle || ''}`.toLowerCase();
+                return haystack.includes(q);
+            });
+            if (!matched.length) {
+                grid.innerHTML = `
+                    <div class="dt-empty-state">
+                        <i class="fa-solid fa-magnifying-glass" style="font-size: 2rem; margin-bottom: 10px; opacity: 0.5;"></i>
+                        <p>Không tìm thấy bài nghe chép chính tả phù hợp với từ khóa "${this.escapeHtml(q)}".</p>
                     </div>
-                    <h4 class="dt-card-title">${this.escapeHtml(item.title)}</h4>
-                    <p class="dt-card-sub">${this.escapeHtml(item.subtitle)}</p>
-                    <div class="dt-card-footer">
-                        <span><i class="fa-solid fa-scissors"></i> ${subMeta}</span>
-                        <span class="dt-card-cta">
-                            ${unlocked ? 'Luyện ngay <i class="fa-solid fa-arrow-right"></i>' : 'Mở khóa <i class="fa-solid fa-key"></i>'}
-                        </span>
+                `;
+                return;
+            }
+            grid.innerHTML = `
+                <div class="dt-part-section">
+                    <div class="dt-part-section-header">
+                        <div class="dt-part-section-title">
+                            <span>Kết quả tìm kiếm</span>
+                            <span class="dt-part-section-pill">${matched.length} bài</span>
+                        </div>
+                    </div>
+                    <div class="dictation-catalog-grid">
+                        ${matched.map(it => this.renderPracticeCardHtml(it, tsMap)).join('')}
                     </div>
                 </div>
             `;
-        }).join('');
+        } else if (this.filter === 'part1') {
+            const p1Theory = this.catalog.filter(it => it.category === 'p1-theory');
+            const p1Practice = this.catalog.filter(it => it.category === 'p1-practice');
+            grid.innerHTML = `
+                <div class="dt-part-section">
+                    <div class="dt-part-section-header">
+                        <div class="dt-part-section-title">
+                            <span>PART 01 · Luyện theo Dạng câu hỏi (Lý thuyết)</span>
+                            <span class="dt-part-section-pill">6 Dạng · ${p1Theory.length} bài ngắn</span>
+                        </div>
+                        <span class="dt-part-section-sub">Mỗi đoạn ~80–100 từ, rất phù hợp để luyện nghe chép chính tả hàng ngày</span>
+                    </div>
+                    ${this.renderPart1TheoryGroupedHtml(p1Theory, tsMap)}
+                </div>
 
-        grid.querySelectorAll('.dt-catalog-card').forEach(card => {
-            card.addEventListener('click', () => {
-                const id = card.getAttribute('data-lesson-id');
+                <div class="dt-part-section">
+                    <div class="dt-part-section-header">
+                        <div class="dt-part-section-title">
+                            <span>PART 01 · Đề luyện tập tổng hợp</span>
+                            <span class="dt-part-section-pill">${p1Practice.length} đề (32 đoạn ngắn)</span>
+                        </div>
+                        <span class="dt-part-section-sub">Mỗi đề gồm 8 câu, có thể chọn chép từng câu riêng biệt</span>
+                    </div>
+                    <div class="dictation-catalog-grid">
+                        ${p1Practice.map(it => this.renderPracticeCardHtml(it, tsMap)).join('')}
+                    </div>
+                </div>
+            `;
+        } else if (this.filter === 'part2') {
+            const p2Items = this.catalog.filter(it => it.part === 2);
+            grid.innerHTML = `
+                <div class="dt-part-section">
+                    <div class="dt-part-section-header">
+                        <div class="dt-part-section-title">
+                            <span>PART 02 · Long Conversations (Hội thoại dài)</span>
+                            <span class="dt-part-section-pill">${p2Items.length} bài hội thoại</span>
+                        </div>
+                        <span class="dt-part-section-sub">Tự tách lời thoại Nam/Nữ và cắt audio riêng từng câu</span>
+                    </div>
+                    <div class="dictation-catalog-grid">
+                        ${p2Items.map(it => this.renderPracticeCardHtml(it, tsMap)).join('')}
+                    </div>
+                </div>
+            `;
+        } else {
+            const p3Items = this.catalog.filter(it => it.part === 3);
+            grid.innerHTML = `
+                <div class="dt-part-section">
+                    <div class="dt-part-section-header">
+                        <div class="dt-part-section-title">
+                            <span>PART 03 · Long Talks (Bài nói / Bài giảng dài)</span>
+                            <span class="dt-part-section-pill">${p3Items.length} bài nói dài</span>
+                        </div>
+                        <span class="dt-part-section-sub">Luyện nghe sâu từ vựng học thuật, tự cắt nhỏ từng câu để chép không bị ngợp</span>
+                    </div>
+                    <div class="dictation-catalog-grid">
+                        ${p3Items.map(it => this.renderPracticeCardHtml(it, tsMap)).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        grid.querySelectorAll('[data-lesson-id]').forEach(el => {
+            el.addEventListener('click', () => {
+                const id = el.getAttribute('data-lesson-id');
                 this.openLessonById(id, 'dictation');
             });
         });
@@ -1266,7 +1421,7 @@ class DictationManager {
                 this.clipActive = true;
                 this.audio.currentTime = sent.start + ratio * dur;
                 this.audio.playbackRate = this.currentSpeed;
-                this.audio.play().catch(() => {});
+                this.audio.play().then(() => this.startClipMonitor()).catch(() => {});
                 this.updateSentenceClipUI();
             });
         }
@@ -1519,16 +1674,54 @@ class DictationManager {
     }
 
     /* ======================================================================
-       CUT-SENTENCE AUDIO CLIP PLAYBACK
+       CUT-SENTENCE AUDIO CLIP PLAYBACK (16ms PRECISION RAF MONITOR)
        ====================================================================== */
+    startClipMonitor() {
+        this.stopClipMonitor();
+        if (typeof requestAnimationFrame !== 'function') return;
+        const tick = () => {
+            if (!this.audio || this.audio.paused || !this.clipActive) {
+                this.clipRafId = null;
+                return;
+            }
+            if (this.clipEnd > this.clipStart && this.audio.currentTime >= this.clipEnd) {
+                if (this.mode === 'full' && this.fullLoopSentence) {
+                    this.audio.currentTime = this.clipStart;
+                } else {
+                    this.audio.pause();
+                    this.audio.currentTime = this.clipStart;
+                    this.clipActive = false;
+                    this.updatePlayPauseIcon(false);
+                    this.updateSentenceClipUI();
+                    this.clipRafId = null;
+                    return;
+                }
+            }
+            if (this.mode === 'full') {
+                this.updateSentenceClipUI();
+            }
+            this.clipRafId = requestAnimationFrame(tick);
+        };
+        this.clipRafId = requestAnimationFrame(tick);
+    }
+
+    stopClipMonitor() {
+        if (this.clipRafId !== null && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this.clipRafId);
+            this.clipRafId = null;
+        }
+    }
+
     playAudioSlice(startSec, endSec) {
         if (!this.audio || !this.audio.src) return;
         this.clipStart = Math.max(0, startSec || 0);
-        this.clipEnd = Math.max(this.clipStart + 0.4, endSec || 0);
+        this.clipEnd = Math.max(this.clipStart + 0.35, endSec || 0);
         this.clipActive = true;
         this.audio.playbackRate = this.currentSpeed;
         this.audio.currentTime = this.clipStart;
-        this.audio.play().catch(err => console.error('Clip play error:', err));
+        this.audio.play().then(() => {
+            this.startClipMonitor();
+        }).catch(err => console.error('Clip play error:', err));
     }
 
     playSentenceClip(startSec, endSec) {
@@ -1542,12 +1735,13 @@ class DictationManager {
 
         if (!this.audio.paused && this.clipActive) {
             this.audio.pause();
+            this.stopClipMonitor();
             this.updateSentenceClipUI();
             return;
         }
 
         // If paused inside the sentence bounds, resume; otherwise start from sent.start
-        const inBounds = this.clipActive && this.audio.currentTime >= sent.start && this.audio.currentTime < sent.end - 0.15;
+        const inBounds = this.clipActive && this.audio.currentTime >= sent.start && this.audio.currentTime < sent.end - 0.12;
         this.clipStart = sent.start;
         this.clipEnd = sent.end;
         this.clipActive = true;
@@ -1555,7 +1749,9 @@ class DictationManager {
         if (!inBounds) {
             this.audio.currentTime = sent.start;
         }
-        this.audio.play().catch(() => {});
+        this.audio.play().then(() => {
+            this.startClipMonitor();
+        }).catch(() => {});
         this.updateSentenceClipUI();
     }
 
@@ -1994,6 +2190,7 @@ class DictationManager {
 
     stopAudio() {
         this.clipActive = false;
+        this.stopClipMonitor();
         if (this.audio) {
             this.audio.pause();
             this.updatePlayPauseIcon(false);

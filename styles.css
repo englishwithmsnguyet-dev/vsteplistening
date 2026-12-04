@@ -5151,3 +5151,187 @@ mark.hl-highlight {
     color: var(--color-warning);
     border: 1px solid rgba(245, 158, 11, 0.35);
 }
+
+
+/* ==========================================================================
+   PART-ORGANIZED DICTATION CATALOG (v3)
+   ========================================================================== */
+.dt-filter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dt-tab-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    background: var(--bg-card);
+    color: var(--color-primary);
+}
+
+.dt-filter-btn.active .dt-tab-badge {
+    background: rgba(255, 255, 255, 0.24);
+    color: #fff;
+}
+
+.dt-tab-count {
+    font-size: 0.74rem;
+    opacity: 0.78;
+    font-weight: 600;
+}
+
+.dictation-catalog-sections {
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
+}
+
+.dt-part-section {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.dt-part-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 10px;
+    border-bottom: 1.5px solid var(--border-color);
+}
+
+.dt-part-section-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+
+.dt-part-section-pill {
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    background: var(--color-primary-light);
+    color: var(--color-primary);
+}
+
+.dt-part-section-sub {
+    font-size: 0.84rem;
+    color: var(--text-secondary);
+}
+
+/* Grouped Part 1 Theory Dạng Cards (6 clean cards instead of 24 noisy cards) */
+.dt-theory-group-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+    gap: 18px;
+}
+
+.dt-theory-group-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dt-theory-group-card:hover:not(.locked) {
+    border-color: rgba(99, 102, 241, 0.45);
+    box-shadow: var(--shadow-md);
+}
+
+.dt-theory-group-card.locked {
+    opacity: 0.74;
+    border-style: dashed;
+}
+
+.dt-theory-group-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.dt-theory-group-title {
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    line-height: 1.35;
+    margin-top: 6px;
+    text-transform: none;
+}
+
+.dt-example-chips-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 9px;
+}
+
+.dt-example-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    text-align: left;
+}
+
+.dt-example-chip:hover:not(.locked) {
+    border-color: var(--color-primary);
+    background: var(--color-primary-light);
+    color: var(--color-primary);
+    transform: translateY(-1px);
+}
+
+.dt-example-chip.done {
+    border-color: rgba(16, 185, 129, 0.45);
+    background: var(--color-success-light);
+}
+
+.dt-example-chip.locked {
+    opacity: 0.65;
+}
+
+.dt-ex-chip-meta {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.dt-example-chip.done .dt-ex-chip-meta {
+    color: var(--color-success);
+}
+
+@media (max-width: 600px) {
+    .dt-theory-group-grid {
+        grid-template-columns: 1fr;
+    }
+    .dt-example-chips-grid {
+        grid-template-columns: 1fr;
+    }
+}
