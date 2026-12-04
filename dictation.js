@@ -252,12 +252,15 @@ class DictationManager {
     }
 
     // Determine whether a word token is a proper noun (person/place/brand/title)
-    isProperNounToken(core, isSentenceStart, lessonProperSet = null) {
+    isProperNounToken(core, isSentenceStart, lessonProperSet = null, nextRawTok = '') {
         if (!core) return false;
         if (this.isSpelledOutWord(core)) return false; // Spelled-out names ARE fair to test
 
         const baseLower = core.toLowerCase().replace(/'s$/i, '');
         if (this.allowedCapitalizedBlanks.has(baseLower)) return false;
+
+        // Title "Miss" followed by a capitalized name (e.g. "Miss Curry")
+        if (core === 'Miss' && /^[A-Z]/.test(nextRawTok.replace(/^[^A-Za-z]+/, ''))) return true;
 
         // Explicit known proper names (works even at start of sentence)
         if (this.knownProperNouns.has(baseLower)) return true;
@@ -987,7 +990,23 @@ class DictationManager {
         this.blanksData = [];
         this.lastFocusedBlankId = null;
 
-        const parsedLines = (sub.en || []).map(rawLine => {
+        const expandedEnLines = [];
+        (sub.en || []).forEach(rawLine => {
+            if (rawLine.startsWith('__SECTION_HEADER__')) {
+                expandedEnLines.push(rawLine);
+                return;
+            }
+            // Split embedded mid-paragraph speaker changes like "...? M: Well..." cleanly onto separate lines
+            const cleaned = this.stripHtml(rawLine);
+            const parts = cleaned.split(/(?=\b(?:M|W|Man|Woman|Tutor|Julie Brooks)\s*:)/g).map(p => p.trim()).filter(Boolean);
+            if (parts.length > 1) {
+                parts.forEach(p => expandedEnLines.push(p));
+            } else {
+                expandedEnLines.push(rawLine);
+            }
+        });
+
+        const parsedLines = expandedEnLines.map(rawLine => {
             if (rawLine.startsWith('__SECTION_HEADER__')) {
                 return { isSectionHeader: true, title: rawLine.replace('__SECTION_HEADER__', '') };
             }
@@ -1002,10 +1021,11 @@ class DictationManager {
                 const core = m[2];
                 const trailing = m[3] || '';
                 const prev = i > 0 ? rawTokens[i - 1] : '';
+                const nextTok = i + 1 < rawTokens.length ? rawTokens[i + 1] : '';
                 const isSentenceStart = i === 0 || /[.!?]["']?$/.test(prev);
 
                 // NEVER blank proper nouns (names of people, places, hotels, brands, titles)
-                const isProper = this.isProperNounToken(core, isSentenceStart, lessonProperSet);
+                const isProper = this.isProperNounToken(core, isSentenceStart, lessonProperSet, nextTok);
 
                 const lower = core.toLowerCase();
                 const isNumber = /\d/.test(core);
