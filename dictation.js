@@ -1,10 +1,11 @@
 /**
- * VSTEP LISTENING - DICTATION STUDIO ENGINE (dictation.js)
- * Supports:
- * 1. Fill in the Blanks (Easy ~25%, Medium ~45%, Hard ~70%) with smart vocab/content word selection
- * 2. Full Dictation (Segmented & Whole Passage) with LCS word-level diff & next-word hint
- * 3. Dictation Audio Player (Play/Pause, ±3s, Speed 0.6x-1.25x, A-B Loop, Alt+Space/Arrow shortcuts)
- * 4. Full sync with VstepApp class lock rules (app.isItemUnlocked)
+ * VSTEP LISTENING - DICTATION STUDIO ENGINE v2 (dictation.js)
+ * Features:
+ * 1. Clean Fill-in-the-Blanks (no dot clutter, no per-blank '?' clutter, zero proper-noun blanking)
+ * 2. True Sentence-by-Sentence Full Dictation powered by exact per-sentence Whisper audio timestamps
+ *    (each sentence behaves as its own independent audio clip [start, end], with loop & auto-play)
+ * 3. Proper-noun helper chips in Full Dictation so unfamiliar names never unfairly penalize students
+ * 4. 100% synchronized with VstepApp class unlock rules (app.isItemUnlocked)
  */
 
 class DictationManager {
@@ -17,32 +18,68 @@ class DictationManager {
 
         // Active Studio State
         this.currentLesson = null;
-        this.currentSubIndex = 0; // For multi-question lessons (Part 1 Practice) or -1 for all
+        this.currentSubIndex = 0; // For Part 1 Practice (0..7 or -1 for all)
         this.mode = 'blanks'; // 'blanks' | 'full'
         this.difficulty = 'easy'; // 'easy' | 'medium' | 'hard'
-        this.fullLayout = 'segmented'; // 'segmented' | 'whole'
         this.blankSeed = 1;
         this.returnHash = 'dictation';
 
-        // Generated items for current stage
-        this.blanksData = []; // { id, answer, displayAnswer, hintLevel }
-        this.fullSegments = []; // { index, speaker, plainText, words }
+        // Blanks mode state
+        this.blanksData = [];
         this.lastFocusedBlankId = null;
-        this.lastFocusedSegmentIdx = 0;
 
-        // Audio / A-B loop state
+        // Sentence-by-sentence Full Dictation state
+        this.activeSentences = []; // [{ subIdx, speaker, text, vi, start, end, properNouns }]
+        this.currentSentenceIdx = 0;
+        this.sentenceStates = {}; // idx -> { text, checked, correct, total, percent, revealed }
+        this.fullLoopSentence = false;
+        this.fullAutoPlayNext = true;
+        this.clipActive = false; // true when playing a cut sentence clip [clipStart, clipEnd]
+        this.clipStart = 0;
+        this.clipEnd = 0;
+
+        // Full-track Audio / A-B loop state (Blanks mode)
         this.audio = null;
         this.loopA = null;
         this.loopB = null;
         this.isDraggingSlider = false;
+        this.currentSpeed = 1.0;
 
-        // Common stopwords (lower priority for blanking in Easy mode)
+        // Common stopwords (lower priority for Easy mode blanking)
         this.stopWords = new Set([
             'a', 'an', 'the', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'by', 'as',
             'is', 'am', 'are', 'was', 'were', 'be', 'been', 'being', 'it', 'its', 'this', 'that',
             'these', 'those', 'i', 'you', 'he', 'she', 'we', 'they', 'me', 'him', 'her', 'us', 'them',
             'my', 'your', 'his', 'our', 'their', 'so', 'if', 'do', 'does', 'did', 'has', 'have', 'had',
             'not', 'no', 'yes', 'oh', 'uh', 'um', 'well', 'hi', 'hey', 'ok', 'okay', 'from', 'with'
+        ]);
+
+        // Capitalized calendar/common words that ARE valid listening blanks
+        this.allowedCapitalizedBlanks = new Set([
+            'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+            'mondays', 'tuesdays', 'wednesdays', 'thursdays', 'fridays', 'saturdays', 'sundays',
+            'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
+            'september', 'october', 'november', 'december',
+            'north', 'south', 'east', 'west',
+            'english', 'french', 'spanish', 'japanese', 'russian', 'british', 'american', 'australian', 'scottish',
+            'internet', 'web'
+        ]);
+
+        // Known proper names / places / brands / titles from VSTEP corpus (NEVER blanked in Blanks mode)
+        this.knownProperNouns = new Set([
+            'mr', 'mrs', 'ms', 'dr', 'prof', 'professor',
+            'conrad', 'kerry', 'yamada', 'callaghan', 'connor', 'ballyway', 'britta', 'angela', 'morgan',
+            'carol', 'draper', 'henry', 'potter', 'david', 'green', 'julie', 'brooks', 'bonn', 'cambridge',
+            'chanel', 'coco', 'chang', 'georgina', 'grimaldi', 'kim', 'larry', 'lin', 'sumner', 'troy',
+            'antonia', 'baldridge', 'bautista', 'betty', 'charlie', 'chopin', 'christian', 'diaz', 'dior',
+            'dougherty', 'doyle', 'hannan', 'hume', 'ibsen', 'ignacio', 'jackie', 'karl', 'laurier', 'mac',
+            'madison', 'mary', 'michael', 'newton', 'ortega', 'philippe', 'quant', 'raul', 'rose',
+            'santiago', 'schumann', 'shakespeare', 'su', 'turbeck', 'zonhop',
+            'dublin', 'jakarta', 'berlin', 'morecambe', 'jubilee', 'waterside', 'brayville', 'northport',
+            'springdale', 'westland', 'oxbridge', 'oxford', 'harvard', 'shanghai', 'singapore', 'thailand',
+            'tokyo', 'paris', 'london', 'morocco', 'scotland', 'england', 'britain', 'spain', 'germany',
+            'greece', 'america', 'europe', 'washington', 'glasgow', 'temasek', 'translingua', 'cape',
+            'parker', 'flo-mart', 'vista-rail', 'glasgow-bound'
         ]);
 
         // UK <-> US spelling equivalents for fair grading
@@ -62,22 +99,21 @@ class DictationManager {
             neighbour: 'neighbor', neighbours: 'neighbors', neighbourhood: 'neighborhood',
             cheque: 'check', cheques: 'checks',
             practise: 'practice', practised: 'practiced',
-            licence: 'license',
-            defence: 'defense',
+            licence: 'license', defence: 'defense',
             kilometre: 'kilometer', kilometres: 'kilometers',
             metre: 'meter', metres: 'meters',
             humour: 'humor', behaviour: 'behavior', honour: 'honor', labour: 'labor', flavour: 'flavor',
-            recognise: 'recognize', recognised: 'recognized',
-            specialise: 'specialize', specialised: 'specialized',
+            recognise: 'recognize', recognised: 'recognized', recognises: 'recognizes',
+            specialise: 'specialize', specialised: 'specialized', specialises: 'specializes',
             summarise: 'summarize', emphasise: 'emphasize', analyse: 'analyze',
             enrol: 'enroll', enrolled: 'enrolled', enroling: 'enrolling',
             fulfil: 'fulfill', fulfilled: 'fulfilled',
             skilful: 'skillful', marvellous: 'marvelous',
             modelling: 'modeling', counsellor: 'counselor', jewellery: 'jewelry',
-            recognises: 'recognizes', specialises: 'specializes', organises: 'organizes'
+            organises: 'organizes'
         };
 
-        // Common English contraction expansions for flexible Full Dictation matching
+        // Contractions for flexible Full Dictation matching
         this.contractionMap = {
             "i'm": "i am", "you're": "you are", "we're": "we are", "they're": "they are",
             "he's": "he is", "she's": "she is", "it's": "it is", "that's": "that is",
@@ -116,9 +152,7 @@ class DictationManager {
             const raw = localStorage.getItem('vstep-dictation-progress');
             if (raw) {
                 const parsed = JSON.parse(raw);
-                return {
-                    bestScores: parsed.bestScores || {}
-                };
+                return { bestScores: parsed.bestScores || {} };
             }
         } catch (e) {
             console.error('Dictation progress load error:', e);
@@ -148,7 +182,7 @@ class DictationManager {
     }
 
     /* ======================================================================
-       CATALOG BUILDING FROM VSTEP_DATA
+       TEXT CLEANING & PROPER-NOUN DETECTION
        ====================================================================== */
     stripHtml(html) {
         if (!html) return '';
@@ -167,14 +201,12 @@ class DictationManager {
 
     cleanDictationLine(rawLine) {
         let text = this.stripHtml(rawLine);
-        // Normalize curly quotes/dashes
         text = text
             .replace(/[\u2018\u2019]/g, "'")
             .replace(/[\u201C\u201D]/g, '"')
             .replace(/[\u2013\u2014]/g, '-')
             .replace(/\u2026/g, '...');
 
-        // Extract speaker label if present at start
         let speaker = '';
         const speakerMatch = text.match(/^(M|W|Man|Woman|Nam|Nữ|Tutor|Julie Brooks|Speaker\s*\d*)\s*:\s*/i);
         if (speakerMatch) {
@@ -182,12 +214,104 @@ class DictationManager {
             text = text.slice(speakerMatch[0].length);
         }
 
-        // Strip embedded question answer markers like (1), (2), (10)
         text = text.replace(/\(\s*\d+\s*\)\s*/g, '').replace(/\s+/g, ' ').trim();
-
         return { speaker, text };
     }
 
+    // Detects if a token is spelled out letter-by-letter (e.g. "C-O-N-R-A-D")
+    isSpelledOutWord(core) {
+        return /^[A-Z](-[A-Z]){2,}$/.test(core);
+    }
+
+    // Determine whether a word token is a proper noun (person/place/brand/title)
+    isProperNounToken(core, isSentenceStart, lessonProperSet = null) {
+        if (!core) return false;
+        if (this.isSpelledOutWord(core)) return false; // Spelled-out names ARE fair to test
+
+        const baseLower = core.toLowerCase().replace(/'s$/i, '');
+        if (this.allowedCapitalizedBlanks.has(baseLower)) return false;
+
+        // Explicit known proper names (works even at start of sentence)
+        if (this.knownProperNouns.has(baseLower)) return true;
+
+        // Detected as mid-sentence capitalized elsewhere in the same lesson
+        if (lessonProperSet && lessonProperSet.has(baseLower)) return true;
+
+        // Capitalized mid-sentence word (excluding pronoun I / I'm / I've / I'd / I'll)
+        if (!isSentenceStart && /^[A-Z][a-z]/.test(core)) {
+            if (/^I('[a-z]+)?$/.test(core)) return false;
+            return true;
+        }
+
+        return false;
+    }
+
+    // Scan lines to find words that appear capitalized mid-sentence
+    buildLessonProperNounSet(lines) {
+        const set = new Set();
+        (lines || []).forEach(raw => {
+            if (!raw || raw.startsWith('__SECTION_HEADER__')) return;
+            const { text } = this.cleanDictationLine(raw);
+            const toks = text.split(/\s+/).filter(Boolean);
+            toks.forEach((tok, i) => {
+                const m = tok.match(/^([^A-Za-z0-9]*)([A-Za-z0-9][A-Za-z0-9'\-]*[A-Za-z0-9]|[A-Za-z0-9])([^A-Za-z0-9]*)$/);
+                if (!m) return;
+                const core = m[2];
+                const prev = i > 0 ? toks[i - 1] : '';
+                const isStart = i === 0 || /[.!?]["']?$/.test(prev);
+                if (!isStart && /^[A-Z][a-z]/.test(core) && !/^I('[a-z]+)?$/.test(core)) {
+                    const base = core.toLowerCase().replace(/'s$/i, '');
+                    if (!this.allowedCapitalizedBlanks.has(base)) {
+                        set.add(base);
+                    }
+                }
+            });
+        });
+        return set;
+    }
+
+    // Extract displayable proper-noun phrases from a single sentence (for Full Dictation hint chip)
+    extractProperNamesFromSentence(text, lessonProperSet) {
+        const toks = String(text || '').split(/\s+/).filter(Boolean);
+        const found = [];
+        let buf = [];
+
+        const flushBuf = () => {
+            if (!buf.length) return;
+            const phrase = buf.join(' ');
+            // Skip standalone titles like "Mr" without name, or common words
+            if (!/^(Mr|Mrs|Ms|Dr|Prof)\.?$/i.test(phrase) && !found.includes(phrase)) {
+                found.push(phrase);
+            }
+            buf = [];
+        };
+
+        toks.forEach((tok, i) => {
+            const m = tok.match(/^([^A-Za-z0-9]*)([A-Za-z0-9][A-Za-z0-9'\-]*[A-Za-z0-9]|[A-Za-z0-9])([^A-Za-z0-9]*)$/);
+            if (!m) {
+                flushBuf();
+                return;
+            }
+            const core = m[2];
+            const trailing = m[3] || '';
+            const prev = i > 0 ? toks[i - 1] : '';
+            const isStart = i === 0 || /[.!?]["']?$/.test(prev);
+            const isProper = this.isProperNounToken(core, isStart, lessonProperSet);
+
+            if (isProper && /^[A-Z]/.test(core)) {
+                buf.push(core.replace(/'s$/i, ''));
+                if (/[,.;:!?]/.test(trailing)) flushBuf();
+            } else {
+                flushBuf();
+            }
+        });
+        flushBuf();
+        return found;
+    }
+
+    /* ======================================================================
+       CATALOG BUILDING
+       ====================================================================== */
     countWordsInSubItems(subItems) {
         let total = 0;
         subItems.forEach(si => {
@@ -216,7 +340,6 @@ class DictationManager {
 
         const items = [];
 
-        // 1. Part 1 Theory Examples (24 short clips)
         if (d.part1 && Array.isArray(d.part1.theory)) {
             d.part1.theory.forEach(t => {
                 (t.examples || []).forEach((ex, idx) => {
@@ -246,7 +369,6 @@ class DictationManager {
             });
         }
 
-        // 2. Part 1 Practice Tests (4 combined audio tests, each 8 questions)
         if (d.part1 && Array.isArray(d.part1.practice)) {
             d.part1.practice.forEach(p => {
                 if (!p.audio || !Array.isArray(p.questions) || !p.questions.length) return;
@@ -266,7 +388,7 @@ class DictationManager {
                     isTheory: false,
                     badge: 'Part 1 · Đề tổng hợp',
                     title: `PART 01 — ${p.title}`,
-                    subtitle: `Gồm ${subItems.length} đoạn nghe ngắn (có thể chọn chép từng câu 1 → ${subItems.length} hoặc cả bài)`,
+                    subtitle: `Gồm ${subItems.length} đoạn nghe ngắn (chọn từng câu 1 → ${subItems.length} hoặc cả bài)`,
                     audio: p.audio,
                     wordCount: this.countWordsInSubItems(subItems),
                     subItems
@@ -274,7 +396,6 @@ class DictationManager {
             });
         }
 
-        // 3. Part 2 Practice Tests (8 long conversations)
         if (d.part2 && Array.isArray(d.part2.practice)) {
             d.part2.practice.forEach(p => {
                 if (!p.audio || !p.en_transcript || !p.en_transcript.length) return;
@@ -302,7 +423,6 @@ class DictationManager {
             });
         }
 
-        // 4. Part 3 Practice Tests (5 long talks)
         if (d.part3 && Array.isArray(d.part3.practice)) {
             d.part3.practice.forEach(p => {
                 if (!p.audio || !p.en_transcript || !p.en_transcript.length) return;
@@ -348,11 +468,8 @@ class DictationManager {
         const grid = document.getElementById('dictation-catalog-grid');
         if (!grid) return;
 
-        if (!this.catalog.length) {
-            this.buildCatalog();
-        }
+        if (!this.catalog.length) this.buildCatalog();
 
-        // Update hero stats
         const unlockedCount = this.catalog.filter(item => this.isLessonUnlocked(item)).length;
         const completedEntries = this.catalog
             .map(item => this.progress.bestScores[item.id])
@@ -369,7 +486,6 @@ class DictationManager {
         if (elUnl) elUnl.textContent = `${unlockedCount}/${this.catalog.length}`;
         if (elAvg) elAvg.textContent = `${avgPercent}%`;
 
-        // Filter & search
         const q = (this.searchQuery || '').toLowerCase().trim();
         const filtered = this.catalog.filter(item => {
             if (this.filter !== 'all' && item.category !== this.filter) return false;
@@ -390,17 +506,22 @@ class DictationManager {
             return;
         }
 
+        const tsMap = window.VSTEP_DICTATION_TIMESTAMPS || {};
+
         grid.innerHTML = filtered.map(item => {
             const unlocked = this.isLessonUnlocked(item);
             const best = this.progress.bestScores[item.id];
+            const tsInfo = tsMap[item.id];
+            const sentCount = tsInfo && Array.isArray(tsInfo.sentences) ? tsInfo.sentences.length : 0;
+
             const statusBadge = !unlocked
                 ? `<span class="dt-lock-pill"><i class="fa-solid fa-lock"></i> Đang khóa</span>`
                 : best
                     ? `<span class="dt-score-pill"><i class="fa-solid fa-circle-check"></i> ${best.percent}%</span>`
                     : '';
 
-            const subMeta = item.subItems.length > 1
-                ? `${item.subItems.length} câu · ~${item.wordCount} từ`
+            const subMeta = sentCount > 0
+                ? `${sentCount} câu cắt sẵn · ~${item.wordCount} từ`
                 : `~${item.wordCount} từ`;
 
             return `
@@ -412,7 +533,7 @@ class DictationManager {
                     <h4 class="dt-card-title">${this.escapeHtml(item.title)}</h4>
                     <p class="dt-card-sub">${this.escapeHtml(item.subtitle)}</p>
                     <div class="dt-card-footer">
-                        <span><i class="fa-regular fa-file-lines"></i> ${subMeta}</span>
+                        <span><i class="fa-solid fa-scissors"></i> ${subMeta}</span>
                         <span class="dt-card-cta">
                             ${unlocked ? 'Luyện ngay <i class="fa-solid fa-arrow-right"></i>' : 'Mở khóa <i class="fa-solid fa-key"></i>'}
                         </span>
@@ -430,7 +551,7 @@ class DictationManager {
     }
 
     /* ======================================================================
-       OPENING LESSONS (FROM CATALOG OR DIRECTLY FROM PRACTICE / THEORY)
+       OPENING LESSONS
        ====================================================================== */
     openLessonById(lessonId, returnHash = 'dictation') {
         if (!this.catalog.length) this.buildCatalog();
@@ -470,18 +591,19 @@ class DictationManager {
             return;
         }
 
-        // Stop any other active practice audio
         if (this.app && typeof this.app.stopAudio === 'function') {
             this.app.stopAudio();
         }
 
         this.currentLesson = lesson;
         this.currentSubIndex = 0;
+        this.currentSentenceIdx = 0;
+        this.sentenceStates = {};
+        this.clipActive = false;
         this.returnHash = returnHash || 'dictation';
         this.blankSeed = Math.floor(Math.random() * 10000) + 1;
         this.clearABLoop();
 
-        // Update Topbar
         const backLabel = document.getElementById('dt-back-btn-label');
         if (backLabel) {
             backLabel.textContent = this.returnHash === 'practice-run'
@@ -499,17 +621,15 @@ class DictationManager {
         const subEl = document.getElementById('dt-lesson-subtitle');
         if (subEl) subEl.textContent = `(~${lesson.wordCount} từ)`;
 
-        // Setup Audio
         if (this.audio) {
             this.audio.pause();
             this.audio.src = lesson.audio;
             this.audio.load();
-            this.audio.playbackRate = this.getSelectedSpeed();
+            this.audio.playbackRate = this.currentSpeed;
             this.updatePlayPauseIcon(false);
             this.resetTimelineUI();
         }
 
-        // Hide previous result & collapse reference panel
         const resCard = document.getElementById('dt-result-card');
         if (resCard) resCard.classList.add('hidden');
         const refBody = document.getElementById('dt-reference-body');
@@ -517,14 +637,10 @@ class DictationManager {
         if (refBody) refBody.classList.add('hidden');
         if (refToggle) refToggle.classList.remove('open');
 
-        // Render sub-item tabs if multiple (e.g., Part 1 Practice with 8 questions)
         this.renderSubItemTabs();
-
-        // Render main dictation workspace & reference panel
         this.renderStage();
         this.renderReferencePanel();
 
-        // Navigate to dictation-run view
         if (window.location.hash !== '#dictation-run') {
             window.location.hash = 'dictation-run';
         } else if (this.app) {
@@ -539,7 +655,6 @@ class DictationManager {
             const idx = Math.min(Math.max(0, this.currentSubIndex), subs.length - 1);
             return subs[idx];
         }
-        // Combined all subItems (for Part 1 Practice "Tất cả 8 câu")
         const en = [];
         const vi = [];
         const vocab = [];
@@ -551,6 +666,19 @@ class DictationManager {
             (s.vocab || []).forEach(v => vocab.push(v));
         });
         return { label: 'Tất cả 8 câu', en, vi, vocab };
+    }
+
+    // Get [start, end] range of a Part 1 Practice subItem (e.g. Câu 3) from timestamps
+    getSubItemAudioRange(subIdx) {
+        if (!this.currentLesson) return null;
+        const tsEntry = (window.VSTEP_DICTATION_TIMESTAMPS || {})[this.currentLesson.id];
+        if (!tsEntry || !Array.isArray(tsEntry.sentences)) return null;
+        const matching = tsEntry.sentences.filter(s => s.subIdx === subIdx);
+        if (!matching.length) return null;
+        return {
+            start: matching[0].start,
+            end: matching[matching.length - 1].end
+        };
     }
 
     renderSubItemTabs() {
@@ -581,11 +709,24 @@ class DictationManager {
 
         container.querySelectorAll('.dt-subitem-tab').forEach(btn => {
             btn.addEventListener('click', () => {
+                this.stopAudio();
                 this.currentSubIndex = parseInt(btn.getAttribute('data-sub-idx'), 10);
+                this.currentSentenceIdx = 0;
+                this.sentenceStates = {};
                 container.querySelectorAll('.dt-subitem-tab').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
                 const resCard = document.getElementById('dt-result-card');
                 if (resCard) resCard.classList.add('hidden');
+
+                // In blanks mode, automatically position audio at the chosen Question's start time!
+                if (this.mode === 'blanks' && this.currentSubIndex >= 0 && this.audio) {
+                    const rng = this.getSubItemAudioRange(this.currentSubIndex);
+                    if (rng) {
+                        this.audio.currentTime = rng.start;
+                        this.updateTimelineUI();
+                    }
+                }
+
                 this.renderStage();
                 this.renderReferencePanel();
             });
@@ -593,30 +734,42 @@ class DictationManager {
     }
 
     /* ======================================================================
-       STAGE RENDERING (BLANKS MODE vs FULL DICTATION MODE)
+       STAGE RENDERING (CLEAN BLANKS vs SENTENCE-BY-SENTENCE FULL DICTATION)
        ====================================================================== */
     renderStage() {
         const stage = document.getElementById('dt-stage');
         if (!stage || !this.currentLesson) return;
 
-        // Toggle mode toolbars
+        const playerCard = document.getElementById('dt-player-card');
         const blanksCtrl = document.getElementById('dt-blanks-controls');
         const fullCtrl = document.getElementById('dt-full-controls');
+        const bottomActions = document.getElementById('dt-workspace-actions');
+
         if (this.mode === 'blanks') {
+            this.clipActive = false;
+            if (playerCard) playerCard.classList.remove('hidden');
             if (blanksCtrl) blanksCtrl.classList.remove('hidden');
             if (fullCtrl) fullCtrl.classList.add('hidden');
+            if (bottomActions) bottomActions.classList.remove('hidden');
             this.renderBlanksMode(stage);
         } else {
+            this.stopAudio();
+            this.clearABLoop();
+            if (playerCard) playerCard.classList.add('hidden');
             if (blanksCtrl) blanksCtrl.classList.add('hidden');
             if (fullCtrl) fullCtrl.classList.remove('hidden');
-            this.renderFullMode(stage);
+            if (bottomActions) bottomActions.classList.add('hidden');
+            this.prepareFullSentences();
+            this.renderSentenceStudio(stage);
         }
 
         this.updateViHelperBox();
         this.updateProgressIndicator();
     }
 
-    // Extract vocab words from lesson to prioritize in blanking
+    /* ======================================================================
+       MODE 1: CLEAN FILL-IN-THE-BLANKS (NO DOTS, NO '?', NO PROPER NOUNS)
+       ====================================================================== */
     getVocabWordSet(vocabList) {
         const set = new Set();
         (vocabList || []).forEach(entry => {
@@ -629,7 +782,6 @@ class DictationManager {
         return set;
     }
 
-    // Seeded pseudo-random generator (mulberry32)
     createRng(seed) {
         let a = seed >>> 0;
         return () => {
@@ -644,6 +796,7 @@ class DictationManager {
     renderBlanksMode(stage) {
         const sub = this.getActiveSubContent();
         const vocabSet = this.getVocabWordSet(sub.vocab);
+        const lessonProperSet = this.buildLessonProperNounSet(sub.en);
         const rng = this.createRng(this.blankSeed + (this.currentSubIndex + 2) * 97);
 
         const ratioMap = { easy: 0.25, medium: 0.45, hard: 0.70 };
@@ -652,15 +805,13 @@ class DictationManager {
         this.blanksData = [];
         this.lastFocusedBlankId = null;
 
-        // Parse lines into token arrays first
         const parsedLines = (sub.en || []).map(rawLine => {
             if (rawLine.startsWith('__SECTION_HEADER__')) {
                 return { isSectionHeader: true, title: rawLine.replace('__SECTION_HEADER__', '') };
             }
             const { speaker, text } = this.cleanDictationLine(rawLine);
             const rawTokens = text.split(/\s+/).filter(Boolean);
-            const tokens = rawTokens.map(tok => {
-                // Separate leading and trailing punctuation
+            const tokens = rawTokens.map((tok, i) => {
                 const m = tok.match(/^([^A-Za-z0-9]*)([A-Za-z0-9][A-Za-z0-9'\-]*[A-Za-z0-9]|[A-Za-z0-9])([^A-Za-z0-9]*)$/);
                 if (!m) {
                     return { isWord: false, raw: tok };
@@ -668,12 +819,17 @@ class DictationManager {
                 const leading = m[1] || '';
                 const core = m[2];
                 const trailing = m[3] || '';
+                const prev = i > 0 ? rawTokens[i - 1] : '';
+                const isSentenceStart = i === 0 || /[.!?]["']?$/.test(prev);
+
+                // NEVER blank proper nouns (names of people, places, hotels, brands, titles)
+                const isProper = this.isProperNounToken(core, isSentenceStart, lessonProperSet);
+
                 const lower = core.toLowerCase();
                 const isNumber = /\d/.test(core);
                 const isVocab = vocabSet.has(lower);
                 const isContent = core.length >= 4 && !this.stopWords.has(lower);
 
-                // Priority score for blanking
                 let score = rng() * 0.45;
                 if (isVocab) score += 0.55;
                 if (isNumber) score += 0.50;
@@ -687,6 +843,7 @@ class DictationManager {
                     leading,
                     core,
                     trailing,
+                    isProper,
                     score,
                     shouldBlank: false
                 };
@@ -694,12 +851,11 @@ class DictationManager {
             return { isSectionHeader: false, speaker, tokens };
         });
 
-        // Collect all eligible word tokens and pick top targetRatio
         const candidates = [];
         parsedLines.forEach((line, lIdx) => {
             if (line.isSectionHeader) return;
             line.tokens.forEach((tok, tIdx) => {
-                if (tok.isWord && (tok.core.length >= 2 || /\d/.test(tok.core))) {
+                if (tok.isWord && !tok.isProper && (tok.core.length >= 2 || /\d/.test(tok.core))) {
                     candidates.push({ lineIdx: lIdx, tokIdx: tIdx, tok });
                 }
             });
@@ -710,7 +866,6 @@ class DictationManager {
 
         let chosen = 0;
         const chosenSet = new Set();
-        // First pass: prefer spacing out blanks in easy mode
         for (const c of candidates) {
             if (chosen >= targetCount) break;
             if (this.difficulty === 'easy') {
@@ -722,7 +877,6 @@ class DictationManager {
             chosenSet.add(`${c.lineIdx}:${c.tokIdx}`);
             chosen++;
         }
-        // Second pass if spacing skipped too many
         if (chosen < targetCount) {
             for (const c of candidates) {
                 if (chosen >= targetCount) break;
@@ -732,7 +886,6 @@ class DictationManager {
             }
         }
 
-        // Build HTML
         let blankIdx = 0;
         const html = parsedLines.map(line => {
             if (line.isSectionHeader) {
@@ -749,7 +902,7 @@ class DictationManager {
                     return this.escapeHtml(tok.raw);
                 }
                 const id = `dt-blank-${blankIdx}`;
-                const widthCh = Math.min(Math.max(tok.core.length + 2, 6), 22);
+                const widthCh = Math.min(Math.max(tok.core.length + 2, 6), 19);
                 this.blanksData.push({
                     id,
                     index: blankIdx,
@@ -758,15 +911,41 @@ class DictationManager {
                 });
                 blankIdx++;
 
-                return `${this.escapeHtml(tok.leading)}<span class="dt-blank-wrap" data-blank-wrap="${id}"><input type="text" class="dt-blank-input" id="${id}" data-blank-idx="${blankIdx - 1}" style="width: ${widthCh}ch;" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="${'·'.repeat(Math.min(tok.core.length, 6))}" aria-label="Ô điền từ số ${blankIdx}"><button type="button" class="dt-blank-hint-btn" data-hint-id="${id}" title="Gợi ý chữ cái">?</button><span class="dt-blank-correction hidden" id="${id}-corr"></span></span>${this.escapeHtml(tok.trailing)}`;
+                // Ultra-clean blank input: NO dots placeholder, NO '?' clutter!
+                return `${this.escapeHtml(tok.leading)}<span class="dt-blank-wrap" data-blank-wrap="${id}"><input type="text" class="dt-blank-input" id="${id}" data-blank-idx="${blankIdx - 1}" style="width: ${widthCh}ch;" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-label="Ô điền từ số ${blankIdx}"><span class="dt-blank-correction hidden" id="${id}-corr"></span></span>${this.escapeHtml(tok.trailing)}`;
             }).join(' ');
 
             return `<div class="dt-line-block">${speakerHtml}${lineHtml}</div>`;
         }).join('');
 
-        stage.innerHTML = `<div class="dt-blanks-passage">${html}</div>`;
+        // If multi-question Part 1 Practice and a single question is selected, offer a crisp 1-click Play This Question button
+        let subAudioHintHtml = '';
+        if (this.currentLesson.subItems.length > 1 && this.currentSubIndex >= 0) {
+            const rng = this.getSubItemAudioRange(this.currentSubIndex);
+            if (rng) {
+                subAudioHintHtml = `
+                    <div style="margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                        <span style="font-size: 0.84rem; color: var(--text-secondary); font-weight: 600;">
+                            🎧 Đoạn audio riêng của <strong>${this.escapeHtml(sub.label)}</strong> (${this.formatTime(rng.start)} – ${this.formatTime(rng.end)})
+                        </span>
+                        <button type="button" class="dt-tool-btn" id="dt-play-subitem-btn">
+                            <i class="fa-solid fa-play"></i> Nghe riêng ${this.escapeHtml(sub.label)}
+                        </button>
+                    </div>
+                `;
+            }
+        }
 
-        // Attach input & hint listeners
+        stage.innerHTML = `${subAudioHintHtml}<div class="dt-blanks-passage">${html}</div>`;
+
+        const playSubBtn = document.getElementById('dt-play-subitem-btn');
+        if (playSubBtn) {
+            playSubBtn.addEventListener('click', () => {
+                const rng = this.getSubItemAudioRange(this.currentSubIndex);
+                if (rng) this.playAudioSlice(rng.start, rng.end);
+            });
+        }
+
         const inputs = Array.from(stage.querySelectorAll('.dt-blank-input'));
         inputs.forEach((inp, idx) => {
             inp.addEventListener('focus', () => {
@@ -787,13 +966,6 @@ class DictationManager {
                         this.checkAnswers();
                     }
                 }
-            });
-        });
-
-        stage.querySelectorAll('.dt-blank-hint-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const blankId = btn.getAttribute('data-hint-id');
-                this.giveBlankHint(blankId);
             });
         });
     }
@@ -822,7 +994,6 @@ class DictationManager {
                 return;
             }
         }
-        // Otherwise give first-letter hint to first empty/wrong blank
         for (const item of this.blanksData) {
             const inp = document.getElementById(item.id);
             if (inp && (!inp.value.trim() || inp.classList.contains('is-wrong'))) {
@@ -833,172 +1004,381 @@ class DictationManager {
     }
 
     /* ======================================================================
-       FULL DICTATION MODE
+       MODE 2: SENTENCE-BY-SENTENCE FULL DICTATION (CUT AUDIO PER SENTENCE)
        ====================================================================== */
-    buildFullSegments() {
-        const sub = this.getActiveSubContent();
-        const segments = [];
-
-        if (this.fullLayout === 'whole') {
-            const lines = (sub.en || [])
-                .filter(l => !l.startsWith('__SECTION_HEADER__'))
-                .map(l => this.cleanDictationLine(l).text)
-                .filter(Boolean);
-            const joined = lines.join(' ');
-            segments.push({
-                index: 0,
-                label: 'Toàn bộ bài nghe',
-                speaker: '',
-                plainText: joined,
-                wordCount: this.extractCompareWords(joined).length
-            });
-            return segments;
+    prepareFullSentences() {
+        if (!this.currentLesson) {
+            this.activeSentences = [];
+            return;
         }
 
-        // Segmented layout: break long monologues into ~1-2 sentence chunks, keep conversation turns clean
-        let segCounter = 0;
-        (sub.en || []).forEach(rawLine => {
-            if (rawLine.startsWith('__SECTION_HEADER__')) {
-                segments.push({
-                    isSectionHeader: true,
-                    title: rawLine.replace('__SECTION_HEADER__', '')
-                });
-                return;
-            }
-            const { speaker, text } = this.cleanDictationLine(rawLine);
-            if (!text) return;
+        const tsMap = window.VSTEP_DICTATION_TIMESTAMPS || {};
+        const tsEntry = tsMap[this.currentLesson.id];
+        const sub = this.getActiveSubContent();
+        const lessonProperSet = this.buildLessonProperNounSet(sub.en);
 
-            const wordCount = this.extractCompareWords(text).length;
-            if (wordCount <= 32) {
-                segments.push({
-                    index: segCounter++,
-                    label: `Đoạn ${String(segCounter).padStart(2, '0')}`,
-                    speaker,
-                    plainText: text,
-                    wordCount
-                });
+        let list = [];
+        if (tsEntry && Array.isArray(tsEntry.sentences) && tsEntry.sentences.length) {
+            if (this.currentLesson.subItems.length > 1 && this.currentSubIndex >= 0) {
+                list = tsEntry.sentences.filter(s => s.subIdx === this.currentSubIndex);
             } else {
-                // Split by sentence boundaries into chunks of ~22-35 words
-                const sentences = text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [text];
-                let buffer = '';
-                let firstOfLine = true;
-                sentences.forEach((sent, sIdx) => {
-                    const candidate = (buffer ? buffer + ' ' : '') + sent.trim();
-                    const cWords = this.extractCompareWords(candidate).length;
-                    if (buffer && cWords > 30) {
-                        segments.push({
-                            index: segCounter++,
-                            label: `Đoạn ${String(segCounter).padStart(2, '0')}`,
-                            speaker: firstOfLine ? speaker : '',
-                            plainText: buffer.trim(),
-                            wordCount: this.extractCompareWords(buffer).length
-                        });
-                        firstOfLine = false;
-                        buffer = sent.trim();
-                    } else {
-                        buffer = candidate;
-                    }
-                    if (sIdx === sentences.length - 1 && buffer.trim()) {
-                        segments.push({
-                            index: segCounter++,
-                            label: `Đoạn ${String(segCounter).padStart(2, '0')}`,
-                            speaker: firstOfLine ? speaker : '',
-                            plainText: buffer.trim(),
-                            wordCount: this.extractCompareWords(buffer).length
-                        });
-                        buffer = '';
+                list = tsEntry.sentences.slice();
+            }
+        } else {
+            // Graceful fallback if timestamp file wasn't loaded
+            (sub.en || []).forEach((raw, idx) => {
+                if (raw.startsWith('__SECTION_HEADER__')) return;
+                const { speaker, text } = this.cleanDictationLine(raw);
+                const viRaw = (sub.vi || [])[idx] || '';
+                const { text: viText } = this.cleanDictationLine(viRaw);
+                const sents = text.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) || [text];
+                sents.forEach(s => {
+                    const trimmed = s.trim();
+                    if (trimmed) {
+                        list.push({ subIdx: 0, speaker, text: trimmed, vi: viText, start: 0, end: 0 });
                     }
                 });
-            }
-        });
+            });
+        }
 
-        return segments;
+        this.activeSentences = list.map((s, idx) => ({
+            index: idx,
+            subIdx: s.subIdx || 0,
+            speaker: s.speaker || '',
+            text: s.text,
+            vi: s.vi || '',
+            start: typeof s.start === 'number' ? s.start : 0,
+            end: typeof s.end === 'number' ? s.end : 0,
+            wordCount: this.extractCompareWords(s.text).length,
+            properNouns: this.extractProperNamesFromSentence(s.text, lessonProperSet)
+        }));
+
+        if (this.currentSentenceIdx >= this.activeSentences.length) {
+            this.currentSentenceIdx = 0;
+        }
     }
 
-    renderFullMode(stage) {
-        this.fullSegments = this.buildFullSegments();
-        this.lastFocusedSegmentIdx = 0;
+    renderSentenceStudio(stage) {
+        if (!this.activeSentences.length) {
+            stage.innerHTML = `<div class="dt-empty-state">Chưa có dữ liệu câu cho bài nghe này.</div>`;
+            return;
+        }
 
-        const html = this.fullSegments.map(seg => {
-            if (seg.isSectionHeader) {
-                return `<div style="font-weight: 800; color: var(--color-primary); margin-top: 8px; font-size: 0.92rem; text-transform: uppercase;">📌 ${this.escapeHtml(seg.title)}</div>`;
+        const totalSents = this.activeSentences.length;
+        const idx = this.currentSentenceIdx;
+        const sent = this.activeSentences[idx];
+        const state = this.sentenceStates[idx] || { text: '', checked: false, correct: 0, total: sent.wordCount, percent: 0, revealed: false };
+
+        const passedCount = Object.values(this.sentenceStates).filter(st => st.checked && st.percent >= 80).length;
+        const checkedCount = Object.values(this.sentenceStates).filter(st => st.checked).length;
+        const progressPct = Math.round(((idx + 1) / totalSents) * 100);
+        const clipDuration = Math.max(0.5, (sent.end || 0) - (sent.start || 0));
+
+        // Build sentence navigation pills
+        const pillsHtml = this.activeSentences.map((s, i) => {
+            const st = this.sentenceStates[i];
+            let cls = '';
+            if (st && st.checked) {
+                cls = st.percent >= 80 ? 'passed' : 'attempted';
             }
+            return `<button type="button" class="dt-sent-pill ${i === idx ? 'active' : ''} ${cls}" data-jump-sent="${i}" title="Câu ${i + 1}">${i + 1}</button>`;
+        }).join('');
 
-            const speakerClass = /^(W|Woman|Nữ):/i.test(seg.speaker) ? 'speaker-w' : '';
-            const speakerHtml = seg.speaker
-                ? `<span class="dt-speaker-badge ${speakerClass}">${this.escapeHtml(seg.speaker)}</span>`
-                : '';
+        // Speaker badge
+        const speakerClass = /^(W|Woman|Nữ):/i.test(sent.speaker) ? 'speaker-w' : '';
+        const speakerHtml = sent.speaker
+            ? `<span class="dt-speaker-badge ${speakerClass}">${this.escapeHtml(sent.speaker)}</span>`
+            : '';
 
-            return `
-                <div class="dt-segment-card" id="dt-seg-card-${seg.index}">
-                    <div class="dt-segment-header">
-                        <div class="dt-segment-meta">
-                            ${speakerHtml}
-                            <span>${this.escapeHtml(seg.label)}</span>
-                            <span class="dt-seg-word-count">${seg.wordCount} từ</span>
+        // Proper noun helper chip (only when sentence has proper names)
+        const properHintHtml = sent.properNouns.length ? `
+            <div class="dt-sent-proper-hint">
+                <span><i class="fa-solid fa-tag" style="color: var(--color-warning);"></i> <strong>Tên riêng trong câu</strong> (bấm để chèn nhanh):</span>
+                ${sent.properNouns.map(name => `<button type="button" class="dt-sent-proper-chip" data-insert-name="${this.escapeHtml(name)}">${this.escapeHtml(name)}</button>`).join('')}
+            </div>
+        ` : '';
+
+        // Diff feedback if checked
+        let feedbackHtml = '';
+        if (state.checked) {
+            const diff = this.computeWordDiff(sent.text, state.text);
+            const isPerfect = diff.total > 0 && diff.correct === diff.total && diff.ops.every(o => o.type === 'ok');
+            feedbackHtml = `
+                <div class="dt-sent-feedback-box ${isPerfect ? 'perfect' : ''}" id="dt-sent-feedback">
+                    ${isPerfect
+                        ? `<div style="color: var(--color-success); font-weight: 800; margin-bottom: 6px;"><i class="fa-solid fa-circle-check"></i> Chính xác 100%! (${diff.correct}/${diff.total} từ)</div><div><span class="dt-word-ok">${this.escapeHtml(sent.text)}</span></div>`
+                        : this.renderDiffHtml(diff)
+                    }
+                    ${sent.vi ? `<div class="dt-sent-vi-inline"><strong>Dịch nghĩa:</strong> ${this.escapeHtml(sent.vi)}</div>` : ''}
+                </div>
+            `;
+        }
+
+        const isLast = idx === totalSents - 1;
+
+        stage.innerHTML = `
+            <div class="dt-sent-studio">
+                <!-- Progress Header -->
+                <div class="dt-sent-progress-row">
+                    <div class="dt-sent-counter-group">
+                        <span class="dt-sent-counter-badge">
+                            <i class="fa-solid fa-scissors"></i> Câu ${idx + 1} / ${totalSents}
+                        </span>
+                        ${speakerHtml}
+                        <span class="dt-seg-word-count">${sent.wordCount} từ</span>
+                    </div>
+                    <span class="dt-sent-done-summary">
+                        Đã hoàn thành: <strong>${passedCount}/${totalSents}</strong> câu đạt ≥80% (${checkedCount} đã chấm)
+                    </span>
+                </div>
+
+                <div class="dt-sent-progress-track">
+                    <div class="dt-sent-progress-fill" style="width: ${progressPct}%"></div>
+                </div>
+
+                <!-- Sentence Jump Pills -->
+                <div class="dt-sent-pills-strip">${pillsHtml}</div>
+
+                <!-- Cut-Sentence Audio Player -->
+                <div class="dt-sent-player">
+                    <button type="button" class="dt-sent-play-main" id="dt-sent-play-btn">
+                        <i class="fa-solid fa-play" id="dt-sent-play-icon"></i>
+                        <span id="dt-sent-play-label">Nghe câu ${idx + 1}</span>
+                    </button>
+                    <button type="button" class="dt-sent-replay-btn" id="dt-sent-replay-btn" title="Phát lại câu này từ đầu">
+                        <i class="fa-solid fa-rotate-left"></i> Nghe lại
+                    </button>
+                    <div class="dt-sent-timeline">
+                        <div class="dt-sent-clip-bar" id="dt-sent-clip-bar" title="Bấm để tua trong câu này">
+                            <div class="dt-sent-clip-fill" id="dt-sent-clip-fill" style="width: 0%"></div>
                         </div>
-                        <div class="dt-seg-actions">
-                            <button type="button" class="dt-seg-mini-btn" data-seg-hint="${seg.index}" title="Gợi ý từ tiếp theo">
-                                <i class="fa-solid fa-lightbulb"></i> Gợi ý 1 từ
-                            </button>
-                            <button type="button" class="dt-seg-mini-btn" data-seg-check="${seg.index}" title="Kiểm tra riêng đoạn này">
-                                <i class="fa-solid fa-check"></i> Chấm đoạn này
-                            </button>
-                        </div>
+                        <span class="dt-sent-time-label" id="dt-sent-time-label">0:00 / ${this.formatTime(clipDuration)}</span>
+                    </div>
+                </div>
+
+                ${properHintHtml}
+
+                <!-- Focused Typing Box -->
+                <div class="dt-sent-typing-box">
+                    <div class="dt-sent-typing-header">
+                        <span><i class="fa-solid fa-keyboard"></i> Gõ lại chính xác những gì bạn nghe được ở câu ${idx + 1}:</span>
+                        <span class="dt-sent-shortcut-note"><kbd>Alt</kbd> + <kbd>Space</kbd> Nghe lại · <kbd>Enter</kbd> Kiểm tra</span>
                     </div>
                     <textarea
-                        class="dt-full-textarea ${this.fullLayout === 'whole' ? 'whole-mode' : ''}"
-                        id="dt-seg-input-${seg.index}"
-                        data-seg-idx="${seg.index}"
-                        placeholder="Nghe audio và gõ lại câu/đoạn bằng tiếng Anh (không phân biệt hoa thường hay dấu câu)..."
+                        class="dt-sent-textarea ${state.checked && state.percent === 100 ? 'is-perfect' : ''}"
+                        id="dt-sent-textarea"
+                        placeholder="Nghe đoạn audio ở trên rồi gõ lại câu tiếng Anh tại đây..."
                         autocomplete="off"
                         autocorrect="off"
                         spellcheck="false"
-                    ></textarea>
-                    <div class="dt-diff-output hidden" id="dt-seg-diff-${seg.index}"></div>
+                    >${this.escapeHtml(state.text)}</textarea>
+
+                    <div class="dt-sent-actions-row">
+                        <div class="dt-sent-actions-left">
+                            <button type="button" class="btn btn-secondary" id="dt-sent-hint-word-btn">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> Gợi ý 1 từ
+                            </button>
+                            <button type="button" class="btn btn-secondary" id="dt-sent-reveal-btn">
+                                <i class="fa-solid fa-eye"></i> Xem đáp án câu này
+                            </button>
+                        </div>
+                        <div class="dt-sent-actions-right">
+                            <button type="button" class="btn btn-primary" id="dt-sent-check-btn">
+                                <i class="fa-solid fa-check"></i> KIỂM TRA CÂU NÀY
+                            </button>
+                        </div>
+                    </div>
                 </div>
-            `;
-        }).join('');
 
-        stage.innerHTML = `<div class="dt-full-segments">${html}</div>`;
+                ${feedbackHtml}
 
-        stage.querySelectorAll('.dt-full-textarea').forEach(ta => {
-            const idx = parseInt(ta.getAttribute('data-seg-idx'), 10);
-            ta.addEventListener('focus', () => {
-                this.lastFocusedSegmentIdx = idx;
-                stage.querySelectorAll('.dt-segment-card').forEach(c => c.classList.remove('focused-seg'));
-                const card = document.getElementById(`dt-seg-card-${idx}`);
-                if (card) card.classList.add('focused-seg');
-            });
-            ta.addEventListener('input', () => {
-                this.updateProgressIndicator();
-            });
-        });
+                <!-- Bottom Sentence Navigation -->
+                <div class="dt-sent-nav-bar">
+                    <button type="button" class="btn btn-secondary" id="dt-sent-prev-btn" ${idx === 0 ? 'disabled style="opacity:0.45;cursor:not-allowed;"' : ''}>
+                        <i class="fa-solid fa-arrow-left"></i> Câu trước
+                    </button>
+                    <button type="button" class="btn btn-secondary" id="dt-sent-finish-all-btn" title="Xem điểm tổng kết toàn bài">
+                        <i class="fa-solid fa-flag-checkered"></i> Tổng kết bài
+                    </button>
+                    <button type="button" class="btn ${isLast ? 'btn-dictation-accent' : 'btn-primary'}" id="dt-sent-next-btn">
+                        ${isLast ? '<span>Hoàn thành bài</span> <i class="fa-solid fa-trophy"></i>' : '<span>Câu tiếp theo</span> <i class="fa-solid fa-arrow-right"></i>'}
+                    </button>
+                </div>
+            </div>
+        `;
 
-        stage.querySelectorAll('[data-seg-hint]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const idx = parseInt(btn.getAttribute('data-seg-hint'), 10);
-                this.giveFullSegmentHint(idx);
-            });
-        });
-
-        stage.querySelectorAll('[data-seg-check]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const idx = parseInt(btn.getAttribute('data-seg-check'), 10);
-                this.checkSingleFullSegment(idx);
-            });
-        });
+        this.bindSentenceStudioEvents(stage);
     }
 
-    giveFullSegmentHint(segIdx) {
-        const seg = this.fullSegments.find(s => !s.isSectionHeader && s.index === segIdx);
-        const ta = document.getElementById(`dt-seg-input-${segIdx}`);
-        if (!seg || !ta) return;
+    bindSentenceStudioEvents(stage) {
+        const idx = this.currentSentenceIdx;
+        const sent = this.activeSentences[idx];
+        const ta = document.getElementById('dt-sent-textarea');
 
-        const targetTokens = seg.plainText.split(/\s+/).filter(Boolean);
+        // Jump pills
+        stage.querySelectorAll('[data-jump-sent]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                this.saveCurrentSentenceDraft();
+                const nextIdx = parseInt(btn.getAttribute('data-jump-sent'), 10);
+                this.goToSentence(nextIdx, this.fullAutoPlayNext);
+            });
+        });
+
+        // Play / Pause cut clip
+        const playBtn = document.getElementById('dt-sent-play-btn');
+        if (playBtn) {
+            playBtn.addEventListener('click', () => this.toggleSentenceClipPlay());
+        }
+
+        // Replay from start of sentence
+        const replayBtn = document.getElementById('dt-sent-replay-btn');
+        if (replayBtn) {
+            replayBtn.addEventListener('click', () => {
+                this.playSentenceClip(sent.start, sent.end);
+            });
+        }
+
+        // Click on mini clip bar to seek within [sent.start, sent.end]
+        const clipBar = document.getElementById('dt-sent-clip-bar');
+        if (clipBar) {
+            clipBar.addEventListener('click', (e) => {
+                if (!this.audio) return;
+                const rect = clipBar.getBoundingClientRect();
+                const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+                const dur = Math.max(0.5, sent.end - sent.start);
+                this.clipStart = sent.start;
+                this.clipEnd = sent.end;
+                this.clipActive = true;
+                this.audio.currentTime = sent.start + ratio * dur;
+                this.audio.playbackRate = this.currentSpeed;
+                this.audio.play().catch(() => {});
+                this.updateSentenceClipUI();
+            });
+        }
+
+        // Clickable proper-noun chips insert directly into textarea
+        stage.querySelectorAll('[data-insert-name]').forEach(chip => {
+            chip.addEventListener('click', () => {
+                if (!ta) return;
+                const name = chip.getAttribute('data-insert-name');
+                const cur = ta.value;
+                const needsSpace = cur.length > 0 && !/\s$/.test(cur);
+                ta.value = cur + (needsSpace ? ' ' : '') + name + ' ';
+                this.saveCurrentSentenceDraft();
+                ta.focus();
+            });
+        });
+
+        // Textarea input & Enter shortcut
+        if (ta) {
+            ta.addEventListener('input', () => {
+                this.saveCurrentSentenceDraft();
+            });
+            ta.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    const st = this.sentenceStates[this.currentSentenceIdx];
+                    if (st && st.checked && st.percent === 100 && ta.value.trim() === st.text.trim()) {
+                        // Already 100% checked -> Enter moves straight to next sentence!
+                        if (this.currentSentenceIdx + 1 < this.activeSentences.length) {
+                            this.goToSentence(this.currentSentenceIdx + 1, this.fullAutoPlayNext);
+                        } else {
+                            this.finishFullDictationSummary();
+                        }
+                    } else {
+                        this.checkCurrentSentence();
+                    }
+                }
+            });
+        }
+
+        // Hint 1 word
+        const hintBtn = document.getElementById('dt-sent-hint-word-btn');
+        if (hintBtn) {
+            hintBtn.addEventListener('click', () => this.giveCurrentSentenceWordHint());
+        }
+
+        // Reveal sentence answer
+        const revBtn = document.getElementById('dt-sent-reveal-btn');
+        if (revBtn) {
+            revBtn.addEventListener('click', () => {
+                if (!ta) return;
+                ta.value = sent.text;
+                this.saveCurrentSentenceDraft();
+                this.checkCurrentSentence(true);
+            });
+        }
+
+        // Check sentence
+        const checkBtn = document.getElementById('dt-sent-check-btn');
+        if (checkBtn) {
+            checkBtn.addEventListener('click', () => this.checkCurrentSentence());
+        }
+
+        // Prev / Next / Finish
+        const prevBtn = document.getElementById('dt-sent-prev-btn');
+        if (prevBtn && idx > 0) {
+            prevBtn.addEventListener('click', () => {
+                this.saveCurrentSentenceDraft();
+                this.goToSentence(idx - 1, this.fullAutoPlayNext);
+            });
+        }
+
+        const nextBtn = document.getElementById('dt-sent-next-btn');
+        if (nextBtn) {
+            nextBtn.addEventListener('click', () => {
+                this.saveCurrentSentenceDraft();
+                if (idx + 1 < this.activeSentences.length) {
+                    this.goToSentence(idx + 1, this.fullAutoPlayNext);
+                } else {
+                    this.finishFullDictationSummary();
+                }
+            });
+        }
+
+        const finBtn = document.getElementById('dt-sent-finish-all-btn');
+        if (finBtn) {
+            finBtn.addEventListener('click', () => {
+                this.saveCurrentSentenceDraft();
+                this.finishFullDictationSummary();
+            });
+        }
+    }
+
+    saveCurrentSentenceDraft() {
+        const ta = document.getElementById('dt-sent-textarea');
+        if (!ta) return;
+        const idx = this.currentSentenceIdx;
+        const sent = this.activeSentences[idx];
+        const prev = this.sentenceStates[idx] || { text: '', checked: false, correct: 0, total: sent ? sent.wordCount : 0, percent: 0, revealed: false };
+        prev.text = ta.value;
+        this.sentenceStates[idx] = prev;
+    }
+
+    goToSentence(newIdx, autoPlay = false) {
+        if (newIdx < 0 || newIdx >= this.activeSentences.length) return;
+        this.stopAudio();
+        this.currentSentenceIdx = newIdx;
+        const stage = document.getElementById('dt-stage');
+        if (stage) this.renderSentenceStudio(stage);
+
+        const ta = document.getElementById('dt-sent-textarea');
+        if (ta) ta.focus();
+
+        if (autoPlay) {
+            const sent = this.activeSentences[newIdx];
+            if (sent) this.playSentenceClip(sent.start, sent.end);
+        }
+    }
+
+    giveCurrentSentenceWordHint() {
+        const sent = this.activeSentences[this.currentSentenceIdx];
+        const ta = document.getElementById('dt-sent-textarea');
+        if (!sent || !ta) return;
+
+        const targetTokens = sent.text.split(/\s+/).filter(Boolean);
         const userWords = this.extractCompareWords(ta.value);
 
-        // Find first position where user hasn't matched the target word yet
         let nextTargetIdx = 0;
         let uIdx = 0;
         for (let i = 0; i < targetTokens.length; i++) {
@@ -1017,9 +1397,136 @@ class DictationManager {
             const nextWord = targetTokens[nextTargetIdx];
             const currentVal = ta.value.trimEnd();
             ta.value = currentVal ? `${currentVal} ${nextWord} ` : `${nextWord} `;
+            this.saveCurrentSentenceDraft();
             ta.focus();
-            this.updateProgressIndicator();
         }
+    }
+
+    checkCurrentSentence(wasRevealed = false) {
+        const idx = this.currentSentenceIdx;
+        const sent = this.activeSentences[idx];
+        const ta = document.getElementById('dt-sent-textarea');
+        if (!sent || !ta) return;
+
+        const userText = ta.value;
+        const diff = this.computeWordDiff(sent.text, userText);
+        const pct = diff.total ? Math.round((diff.correct / diff.total) * 100) : 0;
+
+        this.sentenceStates[idx] = {
+            text: userText,
+            checked: true,
+            correct: diff.correct,
+            total: diff.total,
+            percent: pct,
+            revealed: wasRevealed
+        };
+
+        const stage = document.getElementById('dt-stage');
+        if (stage) this.renderSentenceStudio(stage);
+        const newTa = document.getElementById('dt-sent-textarea');
+        if (newTa) {
+            newTa.focus();
+            newTa.setSelectionRange(newTa.value.length, newTa.value.length);
+        }
+    }
+
+    finishFullDictationSummary() {
+        if (!this.currentLesson || !this.activeSentences.length) return;
+        this.stopAudio();
+
+        let totalCorrect = 0;
+        let totalWords = 0;
+        this.activeSentences.forEach((sent, idx) => {
+            const st = this.sentenceStates[idx];
+            if (st && st.text && st.text.trim()) {
+                const diff = this.computeWordDiff(sent.text, st.text);
+                totalCorrect += diff.correct;
+                totalWords += diff.total;
+                this.sentenceStates[idx] = {
+                    ...st,
+                    checked: true,
+                    correct: diff.correct,
+                    total: diff.total,
+                    percent: diff.total ? Math.round((diff.correct / diff.total) * 100) : 0
+                };
+            } else {
+                totalWords += sent.wordCount;
+            }
+        });
+
+        const percent = totalWords ? Math.round((totalCorrect / totalWords) * 100) : 0;
+        this.showResultCard(totalCorrect, totalWords, percent);
+        this.recordResult(this.currentLesson.id, percent, 'full');
+
+        if (percent >= 80 && typeof confetti === 'function') {
+            confetti({ particleCount: 75, spread: 70, origin: { y: 0.7 } });
+        }
+    }
+
+    /* ======================================================================
+       CUT-SENTENCE AUDIO CLIP PLAYBACK
+       ====================================================================== */
+    playAudioSlice(startSec, endSec) {
+        if (!this.audio || !this.audio.src) return;
+        this.clipStart = Math.max(0, startSec || 0);
+        this.clipEnd = Math.max(this.clipStart + 0.4, endSec || 0);
+        this.clipActive = true;
+        this.audio.playbackRate = this.currentSpeed;
+        this.audio.currentTime = this.clipStart;
+        this.audio.play().catch(err => console.error('Clip play error:', err));
+    }
+
+    playSentenceClip(startSec, endSec) {
+        this.playAudioSlice(startSec, endSec);
+        this.updateSentenceClipUI();
+    }
+
+    toggleSentenceClipPlay() {
+        const sent = this.activeSentences[this.currentSentenceIdx];
+        if (!sent || !this.audio) return;
+
+        if (!this.audio.paused && this.clipActive) {
+            this.audio.pause();
+            this.updateSentenceClipUI();
+            return;
+        }
+
+        // If paused inside the sentence bounds, resume; otherwise start from sent.start
+        const inBounds = this.clipActive && this.audio.currentTime >= sent.start && this.audio.currentTime < sent.end - 0.15;
+        this.clipStart = sent.start;
+        this.clipEnd = sent.end;
+        this.clipActive = true;
+        this.audio.playbackRate = this.currentSpeed;
+        if (!inBounds) {
+            this.audio.currentTime = sent.start;
+        }
+        this.audio.play().catch(() => {});
+        this.updateSentenceClipUI();
+    }
+
+    updateSentenceClipUI() {
+        if (this.mode !== 'full') return;
+        const sent = this.activeSentences[this.currentSentenceIdx];
+        if (!sent || !this.audio) return;
+
+        const playIcon = document.getElementById('dt-sent-play-icon');
+        const playLabel = document.getElementById('dt-sent-play-label');
+        const fill = document.getElementById('dt-sent-clip-fill');
+        const timeLabel = document.getElementById('dt-sent-time-label');
+
+        const isPlaying = !this.audio.paused && this.clipActive;
+        if (playIcon) {
+            playIcon.className = isPlaying ? 'fa-solid fa-pause' : 'fa-solid fa-play';
+        }
+        if (playLabel) {
+            playLabel.textContent = isPlaying ? 'Tạm dừng' : `Nghe câu ${this.currentSentenceIdx + 1}`;
+        }
+
+        const dur = Math.max(0.5, sent.end - sent.start);
+        const rel = Math.min(dur, Math.max(0, (this.audio.currentTime || sent.start) - sent.start));
+        const pct = Math.min(100, (rel / dur) * 100);
+        if (fill) fill.style.width = `${this.clipActive ? pct : 0}%`;
+        if (timeLabel) timeLabel.textContent = `${this.formatTime(this.clipActive ? rel : 0)} / ${this.formatTime(dur)}`;
     }
 
     /* ======================================================================
@@ -1041,12 +1548,10 @@ class DictationManager {
         const nb = this.normalizeWord(b);
         if (!na && !nb) return true;
         if (na === nb) return true;
-        // Strip apostrophe fallback (e.g., dont vs don't)
         if (na.replace(/'/g, '') === nb.replace(/'/g, '')) return true;
         return false;
     }
 
-    // Expand contractions into normalized word tokens for fair Full Dictation grading
     expandAndTokenizeForCompare(text) {
         const rawTokens = String(text || '')
             .replace(/[\u2018\u2019]/g, "'")
@@ -1067,7 +1572,6 @@ class DictationManager {
                     });
                 });
             } else {
-                // Split hyphenated compounds if needed or normalize directly
                 result.push({
                     norm: this.normalizeWord(stripped),
                     display: tok
@@ -1081,7 +1585,6 @@ class DictationManager {
         return this.expandAndTokenizeForCompare(text).map(t => t.norm);
     }
 
-    // Standard LCS alignment between reference tokens and user tokens
     computeWordDiff(refText, userText) {
         const refToks = this.expandAndTokenizeForCompare(refText);
         const usrToks = this.expandAndTokenizeForCompare(userText);
@@ -1089,16 +1592,9 @@ class DictationManager {
         const n = refToks.length;
         const m = usrToks.length;
 
-        if (n === 0) {
-            return { correct: 0, total: 0, ops: [] };
-        }
+        if (n === 0) return { correct: 0, total: 0, ops: [] };
+        if (n * m > 250000) return this.computeGreedyDiff(refToks, usrToks);
 
-        // Guard against huge DP tables (> 500x500) by chunking if ever needed
-        if (n * m > 250000) {
-            return this.computeGreedyDiff(refToks, usrToks);
-        }
-
-        // Build LCS DP table
         const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
         for (let i = n - 1; i >= 0; i--) {
             for (let j = m - 1; j >= 0; j--) {
@@ -1111,27 +1607,19 @@ class DictationManager {
         }
 
         const ops = [];
-        let i = 0;
-        let j = 0;
-        let correct = 0;
+        let i = 0, j = 0, correct = 0;
 
         while (i < n || j < m) {
             if (i < n && j < m && this.wordsEqual(refToks[i].norm, usrToks[j].norm)) {
                 correct++;
-                if (refToks[i].display) {
-                    ops.push({ type: 'ok', text: refToks[i].display });
-                }
+                if (refToks[i].display) ops.push({ type: 'ok', text: refToks[i].display });
                 i++;
                 j++;
             } else if (i < n && (j === m || dp[i + 1][j] >= dp[i][j + 1])) {
-                if (refToks[i].display) {
-                    ops.push({ type: 'missing', text: refToks[i].display });
-                }
+                if (refToks[i].display) ops.push({ type: 'missing', text: refToks[i].display });
                 i++;
             } else {
-                if (usrToks[j].display) {
-                    ops.push({ type: 'wrong', text: usrToks[j].display });
-                }
+                if (usrToks[j].display) ops.push({ type: 'wrong', text: usrToks[j].display });
                 j++;
             }
         }
@@ -1141,8 +1629,7 @@ class DictationManager {
 
     computeGreedyDiff(refToks, usrToks) {
         const ops = [];
-        let j = 0;
-        let correct = 0;
+        let j = 0, correct = 0;
         for (let i = 0; i < refToks.length; i++) {
             let found = -1;
             const lookahead = Math.min(usrToks.length, j + 12);
@@ -1191,97 +1678,72 @@ class DictationManager {
         `;
     }
 
-    checkSingleFullSegment(segIdx) {
-        const seg = this.fullSegments.find(s => !s.isSectionHeader && s.index === segIdx);
-        const ta = document.getElementById(`dt-seg-input-${segIdx}`);
-        const diffEl = document.getElementById(`dt-seg-diff-${segIdx}`);
-        if (!seg || !ta || !diffEl) return { correct: 0, total: 0 };
-
-        const diff = this.computeWordDiff(seg.plainText, ta.value);
-        diffEl.innerHTML = this.renderDiffHtml(diff);
-        diffEl.classList.remove('hidden');
-        return diff;
-    }
-
     /* ======================================================================
-       CHECK, REVEAL, RESET & RESULT BANNER
+       CHECK, REVEAL, RESET & RESULT BANNER (BLANKS MODE)
        ====================================================================== */
     checkAnswers() {
         if (!this.currentLesson) return;
 
-        let correct = 0;
-        let total = 0;
-
-        if (this.mode === 'blanks') {
-            total = this.blanksData.length;
-            this.blanksData.forEach(item => {
-                const inp = document.getElementById(item.id);
-                const corr = document.getElementById(`${item.id}-corr`);
-                if (!inp) return;
-                const userVal = inp.value.trim();
-                const isOk = userVal !== '' && this.wordsEqual(userVal, item.answer);
-                inp.classList.remove('is-correct', 'is-wrong');
-                if (isOk) {
-                    correct++;
-                    inp.classList.add('is-correct');
-                    if (corr) corr.classList.add('hidden');
-                } else {
-                    inp.classList.add('is-wrong');
-                    if (corr) {
-                        corr.textContent = item.answer;
-                        corr.classList.remove('hidden');
-                    }
-                }
-            });
-        } else {
-            this.fullSegments.forEach(seg => {
-                if (seg.isSectionHeader) return;
-                const diff = this.checkSingleFullSegment(seg.index);
-                correct += diff.correct;
-                total += diff.total;
-            });
+        if (this.mode === 'full') {
+            this.finishFullDictationSummary();
+            return;
         }
+
+        let correct = 0;
+        const total = this.blanksData.length;
+        this.blanksData.forEach(item => {
+            const inp = document.getElementById(item.id);
+            const corr = document.getElementById(`${item.id}-corr`);
+            if (!inp) return;
+            const userVal = inp.value.trim();
+            const isOk = userVal !== '' && this.wordsEqual(userVal, item.answer);
+            inp.classList.remove('is-correct', 'is-wrong');
+            if (isOk) {
+                correct++;
+                inp.classList.add('is-correct');
+                if (corr) corr.classList.add('hidden');
+            } else {
+                inp.classList.add('is-wrong');
+                if (corr) {
+                    corr.textContent = item.answer;
+                    corr.classList.remove('hidden');
+                }
+            }
+        });
 
         const percent = total ? Math.round((correct / total) * 100) : 0;
         this.showResultCard(correct, total, percent);
-        this.recordResult(this.currentLesson.id, percent, this.mode);
+        this.recordResult(this.currentLesson.id, percent, 'blanks');
 
-        // Celebrate high accuracy
         if (percent >= 80 && typeof confetti === 'function') {
             confetti({ particleCount: 70, spread: 65, origin: { y: 0.7 } });
         }
     }
 
     revealAnswers() {
-        if (!this.currentLesson) return;
-        if (this.mode === 'blanks') {
-            this.blanksData.forEach(item => {
-                const inp = document.getElementById(item.id);
-                const corr = document.getElementById(`${item.id}-corr`);
-                if (!inp) return;
-                if (!this.wordsEqual(inp.value.trim(), item.answer)) {
-                    inp.value = item.answer;
-                    inp.classList.remove('is-wrong');
-                    inp.classList.add('is-correct');
-                    if (corr) corr.classList.add('hidden');
-                }
-            });
-        } else {
-            this.fullSegments.forEach(seg => {
-                if (seg.isSectionHeader) return;
-                const ta = document.getElementById(`dt-seg-input-${seg.index}`);
-                if (ta) ta.value = seg.plainText;
-                this.checkSingleFullSegment(seg.index);
-            });
-        }
+        if (!this.currentLesson || this.mode !== 'blanks') return;
+        this.blanksData.forEach(item => {
+            const inp = document.getElementById(item.id);
+            const corr = document.getElementById(`${item.id}-corr`);
+            if (!inp) return;
+            if (!this.wordsEqual(inp.value.trim(), item.answer)) {
+                inp.value = item.answer;
+                inp.classList.remove('is-wrong');
+                inp.classList.add('is-correct');
+                if (corr) corr.classList.add('hidden');
+            }
+        });
         this.updateProgressIndicator();
     }
 
     resetCurrentStage() {
         const resCard = document.getElementById('dt-result-card');
         if (resCard) resCard.classList.add('hidden');
+        this.sentenceStates = {};
+        this.currentSentenceIdx = 0;
         this.renderStage();
         if (this.audio) {
+            this.audio.pause();
             this.audio.currentTime = 0;
             this.updateTimelineUI();
         }
@@ -1306,7 +1768,7 @@ class DictationManager {
 
         const modeName = this.mode === 'blanks'
             ? `Điền chỗ trống (${this.difficulty === 'easy' ? 'Dễ' : this.difficulty === 'medium' ? 'Trung bình' : 'Khó'})`
-            : 'Chép toàn bộ (Full Dictation)';
+            : 'Chép từng câu (Full Dictation)';
 
         if (detailEl) {
             detailEl.textContent = `Chế độ: ${modeName} · Đúng ${correct} / ${total} ${this.mode === 'blanks' ? 'chỗ trống' : 'từ'}.`;
@@ -1314,9 +1776,9 @@ class DictationManager {
 
         let fb = 'Tuyệt vời! Bạn nghe rất chắc từng từ và nối âm. Hãy chuyển sang mức khó hơn hoặc bài tiếp theo nhé!';
         if (percent < 50) {
-            fb = 'Hãy hạ tốc độ xuống 0.75x và dùng nút Lặp A-B để nghe kỹ những chỗ còn thiếu, sau đó làm lại nhé!';
+            fb = 'Hãy hạ tốc độ xuống 0.75x và nghe lặp lại từng câu khó, sau đó làm lại nhé!';
         } else if (percent < 80) {
-            fb = 'Khá tốt rồi! Xem lại các từ màu đỏ/vàng, mở Transcript gốc để kiểm tra nối âm và thử lại một lần nữa để đạt trên 90% nhé!';
+            fb = 'Khá tốt rồi! Xem lại các từ màu đỏ/vàng, mở Transcript gốc để kiểm tra nối âm và thử lại để đạt trên 90% nhé!';
         }
         if (feedbackEl) feedbackEl.textContent = fb;
 
@@ -1415,37 +1877,39 @@ class DictationManager {
 
     updateProgressIndicator() {
         const el = document.getElementById('dt-progress-indicator');
-        if (!el) return;
+        if (!el || this.mode !== 'blanks') return;
 
-        if (this.mode === 'blanks') {
-            const total = this.blanksData.length;
-            let filled = 0;
-            this.blanksData.forEach(item => {
-                const inp = document.getElementById(item.id);
-                if (inp && inp.value.trim()) filled++;
-            });
-            el.textContent = `Đã điền: ${filled} / ${total} chỗ trống`;
-        } else {
-            const segs = this.fullSegments.filter(s => !s.isSectionHeader);
-            let typedWords = 0;
-            let totalWords = 0;
-            segs.forEach(seg => {
-                totalWords += seg.wordCount;
-                const ta = document.getElementById(`dt-seg-input-${seg.index}`);
-                if (ta && ta.value.trim()) {
-                    typedWords += this.extractCompareWords(ta.value).length;
-                }
-            });
-            el.textContent = `Đã gõ: ${typedWords} / ~${totalWords} từ`;
-        }
+        const total = this.blanksData.length;
+        let filled = 0;
+        this.blanksData.forEach(item => {
+            const inp = document.getElementById(item.id);
+            if (inp && inp.value.trim()) filled++;
+        });
+        el.textContent = `Đã điền: ${filled} / ${total} chỗ trống`;
     }
 
     /* ======================================================================
-       AUDIO PLAYER CONTROLS (PLAY/PAUSE, ±3s, SPEED, A-B LOOP, SHORTCUTS)
+       AUDIO PLAYER CONTROLS (BLANKS MODE + SHARED SPEED)
        ====================================================================== */
+    setSpeed(spd) {
+        this.currentSpeed = spd;
+        if (this.audio) this.audio.playbackRate = spd;
+        // Sync both blanks & full speed pills
+        document.querySelectorAll('#dt-speed-pills .dt-speed-pill, #dt-full-speed-pills .dt-diff-pill').forEach(btn => {
+            const val = parseFloat(btn.getAttribute('data-speed'));
+            btn.classList.toggle('active', Math.abs(val - spd) < 0.01);
+        });
+    }
+
     togglePlay() {
+        if (this.mode === 'full') {
+            this.toggleSentenceClipPlay();
+            return;
+        }
         if (!this.audio || !this.audio.src) return;
+        this.clipActive = false;
         if (this.audio.paused) {
+            this.audio.playbackRate = this.currentSpeed;
             this.audio.play().catch(err => console.error('Dictation audio play error:', err));
         } else {
             this.audio.pause();
@@ -1453,22 +1917,27 @@ class DictationManager {
     }
 
     stopAudio() {
+        this.clipActive = false;
         if (this.audio) {
             this.audio.pause();
             this.updatePlayPauseIcon(false);
+            this.updateSentenceClipUI();
         }
     }
 
     seekRelative(deltaSeconds) {
         if (!this.audio || !this.audio.duration) return;
+        if (this.mode === 'full') {
+            const sent = this.activeSentences[this.currentSentenceIdx];
+            if (!sent) return;
+            const next = Math.min(sent.end, Math.max(sent.start, this.audio.currentTime + deltaSeconds));
+            this.audio.currentTime = next;
+            this.updateSentenceClipUI();
+            return;
+        }
         const next = Math.min(Math.max(0, this.audio.currentTime + deltaSeconds), this.audio.duration);
         this.audio.currentTime = next;
         this.updateTimelineUI();
-    }
-
-    getSelectedSpeed() {
-        const active = document.querySelector('#dt-speed-pills .dt-speed-pill.active');
-        return active ? parseFloat(active.getAttribute('data-speed')) || 1.0 : 1.0;
     }
 
     handleABButtonClick() {
@@ -1478,7 +1947,6 @@ class DictationManager {
         const status = document.getElementById('dt-ab-status');
 
         if (this.loopA === null) {
-            // Set A
             this.loopA = this.audio.currentTime;
             this.loopB = null;
             if (btn) {
@@ -1491,7 +1959,6 @@ class DictationManager {
                 status.classList.remove('hidden');
             }
         } else if (this.loopB === null) {
-            // Set B
             let b = this.audio.currentTime;
             if (Math.abs(b - this.loopA) < 0.4) {
                 b = Math.min(this.audio.duration, this.loopA + 3);
@@ -1598,7 +2065,6 @@ class DictationManager {
        EVENT BINDING
        ====================================================================== */
     bindUIEvents() {
-        // Catalog filter tabs
         const filterTabs = document.getElementById('dictation-filter-tabs');
         if (filterTabs) {
             filterTabs.querySelectorAll('.dt-filter-btn').forEach(btn => {
@@ -1611,7 +2077,6 @@ class DictationManager {
             });
         }
 
-        // Catalog search
         const searchInput = document.getElementById('dictation-search-input');
         if (searchInput) {
             searchInput.addEventListener('input', (e) => {
@@ -1620,7 +2085,6 @@ class DictationManager {
             });
         }
 
-        // Studio Back Button
         const backBtn = document.getElementById('dt-back-btn');
         if (backBtn) {
             backBtn.addEventListener('click', () => {
@@ -1629,11 +2093,12 @@ class DictationManager {
             });
         }
 
-        // Mode Switcher
+        // Mode switcher
         document.querySelectorAll('.dt-mode-btn').forEach(btn => {
             btn.addEventListener('click', () => {
                 const newMode = btn.getAttribute('data-mode');
                 if (newMode === this.mode) return;
+                this.stopAudio();
                 this.mode = newMode;
                 document.querySelectorAll('.dt-mode-btn').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
@@ -1643,7 +2108,7 @@ class DictationManager {
             });
         });
 
-        // Blanks difficulty pills
+        // Blanks difficulty
         const diffPills = document.getElementById('dt-diff-pills');
         if (diffPills) {
             diffPills.querySelectorAll('.dt-diff-pill').forEach(btn => {
@@ -1658,7 +2123,6 @@ class DictationManager {
             });
         }
 
-        // Randomize blanks
         const randBtn = document.getElementById('dt-randomize-btn');
         if (randBtn) {
             randBtn.addEventListener('click', () => {
@@ -1669,42 +2133,41 @@ class DictationManager {
             });
         }
 
-        // Global blank letter hint
         const hintBtn = document.getElementById('dt-hint-letter-btn');
         if (hintBtn) {
             hintBtn.addEventListener('click', () => this.giveGlobalBlankHint());
         }
 
-        // Full layout switcher (segmented / whole)
-        const layoutPills = document.getElementById('dt-full-layout-pills');
-        if (layoutPills) {
-            layoutPills.querySelectorAll('.dt-diff-pill').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    this.fullLayout = btn.getAttribute('data-layout');
-                    layoutPills.querySelectorAll('.dt-diff-pill').forEach(b => b.classList.remove('active'));
-                    btn.classList.add('active');
-                    const resCard = document.getElementById('dt-result-card');
-                    if (resCard) resCard.classList.add('hidden');
-                    this.renderStage();
+        // Full Dictation speed pills & loop/autoplay toggles
+        const fullSpeedPills = document.getElementById('dt-full-speed-pills');
+        if (fullSpeedPills) {
+            fullSpeedPills.querySelectorAll('.dt-diff-pill').forEach(pill => {
+                pill.addEventListener('click', () => {
+                    const spd = parseFloat(pill.getAttribute('data-speed')) || 1.0;
+                    this.setSpeed(spd);
                 });
             });
         }
 
-        // Full dictation global hint (targets focused segment)
-        const fullHintBtn = document.getElementById('dt-full-hint-btn');
-        if (fullHintBtn) {
-            fullHintBtn.addEventListener('click', () => {
-                this.giveFullSegmentHint(this.lastFocusedSegmentIdx || 0);
+        const loopToggle = document.getElementById('dt-full-loop-toggle');
+        if (loopToggle) {
+            loopToggle.addEventListener('change', () => {
+                this.fullLoopSentence = loopToggle.checked;
             });
         }
 
-        // Toggle Vietnamese translation helper
+        const autoPlayToggle = document.getElementById('dt-full-autoplay-toggle');
+        if (autoPlayToggle) {
+            autoPlayToggle.addEventListener('change', () => {
+                this.fullAutoPlayNext = autoPlayToggle.checked;
+            });
+        }
+
         const toggleVi = document.getElementById('dt-toggle-vi');
         if (toggleVi) {
             toggleVi.addEventListener('change', () => this.updateViHelperBox());
         }
 
-        // Workspace Action Buttons
         const checkBtn = document.getElementById('dt-check-btn');
         if (checkBtn) checkBtn.addEventListener('click', () => this.checkAnswers());
 
@@ -1714,7 +2177,6 @@ class DictationManager {
         const resetBtn = document.getElementById('dt-reset-btn');
         if (resetBtn) resetBtn.addEventListener('click', () => this.resetCurrentStage());
 
-        // Result Card Buttons
         const retryBtn = document.getElementById('dt-retry-btn');
         if (retryBtn) retryBtn.addEventListener('click', () => this.resetCurrentStage());
 
@@ -1724,7 +2186,6 @@ class DictationManager {
         const nextBtn = document.getElementById('dt-next-lesson-btn');
         if (nextBtn) nextBtn.addEventListener('click', () => this.openNextLesson());
 
-        // Reference Collapsible Panel
         const refToggle = document.getElementById('dt-reference-toggle');
         const refBody = document.getElementById('dt-reference-body');
         if (refToggle && refBody) {
@@ -1735,7 +2196,7 @@ class DictationManager {
             });
         }
 
-        // Audio Controls
+        // Blanks-mode audio player controls
         const playBtn = document.getElementById('dt-play-btn');
         if (playBtn) playBtn.addEventListener('click', () => this.togglePlay());
 
@@ -1748,52 +2209,76 @@ class DictationManager {
         const abBtn = document.getElementById('dt-ab-btn');
         if (abBtn) abBtn.addEventListener('click', () => this.handleABButtonClick());
 
-        // Speed Pills
         const speedPills = document.getElementById('dt-speed-pills');
         if (speedPills) {
             speedPills.querySelectorAll('.dt-speed-pill').forEach(pill => {
                 pill.addEventListener('click', () => {
                     const spd = parseFloat(pill.getAttribute('data-speed')) || 1.0;
-                    speedPills.querySelectorAll('.dt-speed-pill').forEach(p => p.classList.remove('active'));
-                    pill.classList.add('active');
-                    if (this.audio) this.audio.playbackRate = spd;
+                    this.setSpeed(spd);
                 });
             });
         }
 
-        // Audio Element Events
+        // Core Audio Element Events (handles BOTH full-track and cut-sentence clips!)
         if (this.audio) {
-            this.audio.addEventListener('play', () => this.updatePlayPauseIcon(true));
-            this.audio.addEventListener('pause', () => this.updatePlayPauseIcon(false));
+            this.audio.addEventListener('play', () => {
+                this.updatePlayPauseIcon(true);
+                this.updateSentenceClipUI();
+            });
+            this.audio.addEventListener('pause', () => {
+                this.updatePlayPauseIcon(false);
+                this.updateSentenceClipUI();
+            });
             this.audio.addEventListener('ended', () => {
-                if (this.loopA !== null && this.loopB !== null) {
+                if (this.mode === 'full' && this.clipActive && this.fullLoopSentence) {
+                    this.audio.currentTime = this.clipStart;
+                    this.audio.play().catch(() => {});
+                } else if (this.mode === 'blanks' && this.loopA !== null && this.loopB !== null) {
                     this.audio.currentTime = this.loopA;
                     this.audio.play().catch(() => {});
                 } else {
+                    this.clipActive = false;
                     this.updatePlayPauseIcon(false);
+                    this.updateSentenceClipUI();
                 }
             });
             this.audio.addEventListener('loadedmetadata', () => {
                 this.updateTimelineUI();
                 this.updateABRegionUI();
+                this.updateSentenceClipUI();
             });
             this.audio.addEventListener('timeupdate', () => {
-                if (this.loopA !== null && this.loopB !== null && this.audio.currentTime >= this.loopB) {
+                // Cut-sentence / sub-item clip boundary enforcement
+                if (this.clipActive && this.clipEnd > this.clipStart && this.audio.currentTime >= this.clipEnd) {
+                    if (this.mode === 'full' && this.fullLoopSentence) {
+                        this.audio.currentTime = this.clipStart;
+                    } else {
+                        this.audio.pause();
+                        this.audio.currentTime = this.clipStart;
+                        this.clipActive = false;
+                        this.updatePlayPauseIcon(false);
+                    }
+                }
+                // Blanks mode A-B loop
+                if (this.mode === 'blanks' && this.loopA !== null && this.loopB !== null && this.audio.currentTime >= this.loopB) {
                     this.audio.currentTime = this.loopA;
                 }
                 if (!this.isDraggingSlider) {
                     this.updateTimelineUI();
                 }
+                if (this.mode === 'full') {
+                    this.updateSentenceClipUI();
+                }
             });
         }
 
-        // Progress Slider Seek
         const slider = document.getElementById('dt-progress-slider');
         if (slider) {
             const seekFromEvent = (clientX) => {
                 if (!this.audio || !this.audio.duration) return;
                 const rect = slider.getBoundingClientRect();
                 const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+                this.clipActive = false;
                 this.audio.currentTime = ratio * this.audio.duration;
                 this.updateTimelineUI();
             };
