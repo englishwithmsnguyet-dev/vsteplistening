@@ -39,6 +39,14 @@ class DictationManager {
         this.clipEnd = 0;
         this.clipRafId = null;
 
+        // In-browser PCM WAV slicer (eliminates VBR MP3 seek drift completely!)
+        this.audioCtx = null;
+        this.decodedAudioCache = new Map(); // audioUrl -> Promise<AudioBuffer | null>
+        this.clipAudio = null;
+        this.currentClipKey = null;
+        this.currentClipBlobUrl = null;
+        this.usingSlicedWav = false;
+
         // Full-track Audio / A-B loop state (Blanks mode)
         this.audio = null;
         this.loopA = null;
@@ -137,6 +145,25 @@ class DictationManager {
 
     init() {
         this.audio = document.getElementById('dt-native-audio');
+        if (!this.clipAudio && typeof Audio === 'function') {
+            this.clipAudio = new Audio();
+            this.clipAudio.preload = 'auto';
+            this.clipAudio.addEventListener('play', () => {
+                this.updateSentenceClipUI();
+                this.startClipMonitor();
+            });
+            this.clipAudio.addEventListener('pause', () => {
+                this.stopClipMonitor();
+                this.updateSentenceClipUI();
+            });
+            this.clipAudio.addEventListener('ended', () => {
+                this.stopClipMonitor();
+                this.updateSentenceClipUI();
+            });
+            this.clipAudio.addEventListener('timeupdate', () => {
+                this.updateSentenceClipUI();
+            });
+        }
         this.buildCatalog();
         if (!this.boundEvents) {
             this.bindUIEvents();
@@ -1211,6 +1238,15 @@ class DictationManager {
         if (this.currentSentenceIdx >= this.activeSentences.length) {
             this.currentSentenceIdx = 0;
         }
+
+        // Pre-decode current lesson's MP3 into linear PCM AudioBuffer for sample-exact sentence slicing
+        if (this.currentLesson && this.currentLesson.audio) {
+            this.getDecodedAudioBuffer(this.currentLesson.audio).then(() => {
+                if (this.mode === 'full') {
+                    this.ensureCurrentSentenceWavClip();
+                }
+            });
+        }
     }
 
     renderSentenceStudio(stage) {
@@ -1408,13 +1444,21 @@ class DictationManager {
             });
         }
 
-        // Click on mini clip bar to seek within [sent.start, sent.end]
+        // Click on mini clip bar to seek within the cut sentence clip
         const clipBar = document.getElementById('dt-sent-clip-bar');
         if (clipBar) {
             clipBar.addEventListener('click', (e) => {
-                if (!this.audio) return;
                 const rect = clipBar.getBoundingClientRect();
                 const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+                if (this.usingSlicedWav && this.clipAudio && this.clipAudio.duration) {
+                    this.clipAudio.currentTime = ratio * this.clipAudio.duration;
+                    this.clipAudio.playbackRate = this.currentSpeed;
+                    this.clipAudio.loop = this.fullLoopSentence;
+                    this.clipAudio.play().catch(() => {});
+                    this.updateSentenceClipUI();
+                    return;
+                }
+                if (!this.audio) return;
                 const dur = Math.max(0.5, sent.end - sent.start);
                 this.clipStart = sent.start;
                 this.clipEnd = sent.end;
@@ -1535,6 +1579,8 @@ class DictationManager {
         if (autoPlay) {
             const sent = this.activeSentences[newIdx];
             if (sent) this.playSentenceClip(sent.start, sent.end);
+        } else {
+            this.ensureCurrentSentenceWavClip();
         }
     }
 
@@ -1674,12 +1720,148 @@ class DictationManager {
     }
 
     /* ======================================================================
-       CUT-SENTENCE AUDIO CLIP PLAYBACK (16ms PRECISION RAF MONITOR)
+       IN-BROWSER PCM WAV AUDIO SLICER + CUT-SENTENCE CLIP PLAYBACK
+       Decodes VBR MP3 once into linear PCM AudioBuffer and slices each sentence
+       into a standalone sample-accurate WAV Blob (zero VBR seek drift!).
        ====================================================================== */
+    getDecodedAudioBuffer(audioUrl) {
+        if (!audioUrl || typeof fetch !== 'function') return Promise.resolve(null);
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return Promise.resolve(null);
+
+        if (this.decodedAudioCache.has(audioUrl)) {
+            return this.decodedAudioCache.get(audioUrl);
+        }
+
+        const promise = (async () => {
+            try {
+                const resp = await fetch(audioUrl);
+                if (!resp.ok) return null;
+                const arrBuf = await resp.arrayBuffer();
+                if (!this.audioCtx) {
+                    this.audioCtx = new AudioCtx();
+                }
+                // decodeAudioData works even if AudioContext is suspended
+                const decoded = await this.audioCtx.decodeAudioData(arrBuf.slice(0));
+                return decoded;
+            } catch (err) {
+                console.warn('WebAudio slice fallback to HTML5 audio:', err);
+                return null;
+            }
+        })();
+
+        this.decodedAudioCache.set(audioUrl, promise);
+        return promise;
+    }
+
+    sliceAudioBufferToWavBlobUrl(audioBuffer, startSec, endSec) {
+        const sr = audioBuffer.sampleRate;
+        const startSample = Math.max(0, Math.floor(startSec * sr));
+        const endSample = Math.min(audioBuffer.length, Math.ceil(endSec * sr));
+        const numSamples = Math.max(1, endSample - startSample);
+        const numChannels = audioBuffer.numberOfChannels;
+
+        // 44-byte WAV header + 16-bit mono PCM samples
+        const buffer = new ArrayBuffer(44 + numSamples * 2);
+        const view = new DataView(buffer);
+
+        const writeStr = (offset, str) => {
+            for (let i = 0; i < str.length; i++) {
+                view.setUint8(offset + i, str.charCodeAt(i));
+            }
+        };
+
+        writeStr(0, 'RIFF');
+        view.setUint32(4, 36 + numSamples * 2, true);
+        writeStr(8, 'WAVE');
+        writeStr(12, 'fmt ');
+        view.setUint32(16, 16, true); // PCM chunk size
+        view.setUint16(20, 1, true);  // PCM format
+        view.setUint16(22, 1, true);  // Mono
+        view.setUint32(24, sr, true);
+        view.setUint32(28, sr * 2, true); // Byte rate
+        view.setUint16(32, 2, true);      // Block align
+        view.setUint16(34, 16, true);     // Bits per sample
+        writeStr(36, 'data');
+        view.setUint32(40, numSamples * 2, true);
+
+        const ch0 = audioBuffer.getChannelData(0);
+        const ch1 = numChannels > 1 ? audioBuffer.getChannelData(1) : null;
+        const fadeInSamples = Math.min(Math.floor(sr * 0.008), Math.floor(numSamples / 4));
+        const fadeOutSamples = Math.min(Math.floor(sr * 0.012), Math.floor(numSamples / 4));
+
+        let offset = 44;
+        for (let i = 0; i < numSamples; i++) {
+            const idx = startSample + i;
+            let sample = ch1 ? (ch0[idx] + ch1[idx]) * 0.5 : ch0[idx];
+            if (i < fadeInSamples) {
+                sample *= i / fadeInSamples;
+            } else if (i >= numSamples - fadeOutSamples) {
+                sample *= (numSamples - 1 - i) / fadeOutSamples;
+            }
+            const clamped = Math.max(-1, Math.min(1, sample));
+            view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7FFF, true);
+            offset += 2;
+        }
+
+        const blob = new Blob([buffer], { type: 'audio/wav' });
+        return URL.createObjectURL(blob);
+    }
+
+    async ensureCurrentSentenceWavClip() {
+        if (!this.currentLesson || !this.clipAudio) return false;
+        const sent = this.activeSentences[this.currentSentenceIdx];
+        if (!sent || !(sent.end > sent.start)) return false;
+
+        const key = `${this.currentLesson.id}:${this.currentSubIndex}:${this.currentSentenceIdx}:${sent.start}:${sent.end}`;
+        if (this.usingSlicedWav && this.currentClipKey === key && this.clipAudio.src) {
+            return true;
+        }
+
+        const audioBuf = await this.getDecodedAudioBuffer(this.currentLesson.audio);
+        if (!audioBuf) {
+            this.usingSlicedWav = false;
+            return false;
+        }
+
+        // Verify user didn't navigate away while decoding
+        const curSent = this.activeSentences[this.currentSentenceIdx];
+        if (!curSent || curSent.start !== sent.start || curSent.end !== sent.end) {
+            return false;
+        }
+
+        if (this.currentClipBlobUrl) {
+            try { URL.revokeObjectURL(this.currentClipBlobUrl); } catch (e) {}
+            this.currentClipBlobUrl = null;
+        }
+
+        const blobUrl = this.sliceAudioBufferToWavBlobUrl(audioBuf, sent.start, sent.end);
+        this.currentClipBlobUrl = blobUrl;
+        this.currentClipKey = key;
+        this.usingSlicedWav = true;
+
+        this.clipAudio.pause();
+        this.clipAudio.src = blobUrl;
+        this.clipAudio.playbackRate = this.currentSpeed;
+        this.clipAudio.loop = this.fullLoopSentence;
+        if ('preservesPitch' in this.clipAudio) this.clipAudio.preservesPitch = true;
+        this.clipAudio.load();
+        return true;
+    }
+
     startClipMonitor() {
         this.stopClipMonitor();
         if (typeof requestAnimationFrame !== 'function') return;
         const tick = () => {
+            if (this.mode === 'full' && this.usingSlicedWav && this.clipAudio) {
+                if (this.clipAudio.paused) {
+                    this.clipRafId = null;
+                    return;
+                }
+                this.updateSentenceClipUI();
+                this.clipRafId = requestAnimationFrame(tick);
+                return;
+            }
             if (!this.audio || this.audio.paused || !this.clipActive) {
                 this.clipRafId = null;
                 return;
@@ -1724,47 +1906,129 @@ class DictationManager {
         }).catch(err => console.error('Clip play error:', err));
     }
 
+    getCurrentClipKey() {
+        const sent = this.activeSentences[this.currentSentenceIdx];
+        if (!this.currentLesson || !sent) return '';
+        return `${this.currentLesson.id}:${this.currentSubIndex}:${this.currentSentenceIdx}:${sent.start}:${sent.end}`;
+    }
+
     playSentenceClip(startSec, endSec) {
-        this.playAudioSlice(startSec, endSec);
-        this.updateSentenceClipUI();
+        // Synchronous fast-path when current sentence WAV clip is already sliced (100% Safari/iOS safe!)
+        if (this.usingSlicedWav && this.clipAudio && this.currentClipKey === this.getCurrentClipKey() && this.clipAudio.src) {
+            if (this.audio && !this.audio.paused) this.audio.pause();
+            this.clipActive = false;
+            this.clipAudio.playbackRate = this.currentSpeed;
+            this.clipAudio.loop = this.fullLoopSentence;
+            this.clipAudio.currentTime = 0;
+            this.clipAudio.play().catch(err => console.error('Sliced WAV play error:', err));
+            this.updateSentenceClipUI();
+            return;
+        }
+        // Async path (first click while decoding)
+        this.ensureCurrentSentenceWavClip().then(ready => {
+            if (ready && this.clipAudio) {
+                if (this.audio && !this.audio.paused) this.audio.pause();
+                this.clipActive = false;
+                this.clipAudio.playbackRate = this.currentSpeed;
+                this.clipAudio.loop = this.fullLoopSentence;
+                this.clipAudio.currentTime = 0;
+                this.clipAudio.play().catch(err => console.error('Sliced WAV play error:', err));
+                this.updateSentenceClipUI();
+            } else {
+                this.playAudioSlice(startSec, endSec);
+                this.updateSentenceClipUI();
+            }
+        });
     }
 
     toggleSentenceClipPlay() {
         const sent = this.activeSentences[this.currentSentenceIdx];
-        if (!sent || !this.audio) return;
+        if (!sent) return;
 
-        if (!this.audio.paused && this.clipActive) {
-            this.audio.pause();
-            this.stopClipMonitor();
+        // Synchronous fast-path if sliced WAV is already ready
+        if (this.usingSlicedWav && this.clipAudio && this.currentClipKey === this.getCurrentClipKey() && this.clipAudio.src) {
+            if (!this.clipAudio.paused) {
+                this.clipAudio.pause();
+                this.updateSentenceClipUI();
+                return;
+            }
+            if (this.audio && !this.audio.paused) this.audio.pause();
+            this.clipActive = false;
+            this.clipAudio.playbackRate = this.currentSpeed;
+            this.clipAudio.loop = this.fullLoopSentence;
+            if (this.clipAudio.ended || (this.clipAudio.duration && this.clipAudio.currentTime >= this.clipAudio.duration - 0.05)) {
+                this.clipAudio.currentTime = 0;
+            }
+            this.clipAudio.play().catch(err => console.error('Sliced WAV play error:', err));
             this.updateSentenceClipUI();
             return;
         }
 
-        // If paused inside the sentence bounds, resume; otherwise start from sent.start
-        const inBounds = this.clipActive && this.audio.currentTime >= sent.start && this.audio.currentTime < sent.end - 0.12;
-        this.clipStart = sent.start;
-        this.clipEnd = sent.end;
-        this.clipActive = true;
-        this.audio.playbackRate = this.currentSpeed;
-        if (!inBounds) {
-            this.audio.currentTime = sent.start;
-        }
-        this.audio.play().then(() => {
-            this.startClipMonitor();
-        }).catch(() => {});
-        this.updateSentenceClipUI();
+        // Async path (first click while decoding)
+        this.ensureCurrentSentenceWavClip().then(ready => {
+            if (ready && this.clipAudio) {
+                if (this.audio && !this.audio.paused) this.audio.pause();
+                this.clipActive = false;
+                this.clipAudio.playbackRate = this.currentSpeed;
+                this.clipAudio.loop = this.fullLoopSentence;
+                this.clipAudio.currentTime = 0;
+                this.clipAudio.play().catch(err => console.error('Sliced WAV play error:', err));
+                this.updateSentenceClipUI();
+                return;
+            }
+
+            // Fallback to HTML5 audio seeking if WebAudio unavailable
+            if (!this.audio) return;
+            if (!this.audio.paused && this.clipActive) {
+                this.audio.pause();
+                this.stopClipMonitor();
+                this.updateSentenceClipUI();
+                return;
+            }
+            const inBounds = this.clipActive && this.audio.currentTime >= sent.start && this.audio.currentTime < sent.end - 0.12;
+            this.clipStart = sent.start;
+            this.clipEnd = sent.end;
+            this.clipActive = true;
+            this.audio.playbackRate = this.currentSpeed;
+            if (!inBounds) {
+                this.audio.currentTime = sent.start;
+            }
+            this.audio.play().then(() => {
+                this.startClipMonitor();
+            }).catch(() => {});
+            this.updateSentenceClipUI();
+        });
     }
 
     updateSentenceClipUI() {
         if (this.mode !== 'full') return;
         const sent = this.activeSentences[this.currentSentenceIdx];
-        if (!sent || !this.audio) return;
+        if (!sent) return;
 
         const playIcon = document.getElementById('dt-sent-play-icon');
         const playLabel = document.getElementById('dt-sent-play-label');
         const fill = document.getElementById('dt-sent-clip-fill');
         const timeLabel = document.getElementById('dt-sent-time-label');
 
+        const expectedKey = this.currentLesson
+            ? `${this.currentLesson.id}:${this.currentSubIndex}:${this.currentSentenceIdx}:${sent.start}:${sent.end}`
+            : '';
+
+        if (this.usingSlicedWav && this.clipAudio && this.currentClipKey === expectedKey) {
+            const isPlaying = !this.clipAudio.paused;
+            if (playIcon) playIcon.className = isPlaying ? 'fa-solid fa-pause' : 'fa-solid fa-play';
+            if (playLabel) playLabel.textContent = isPlaying ? 'Tạm dừng' : `Nghe câu ${this.currentSentenceIdx + 1}`;
+            const dur = (this.clipAudio.duration && isFinite(this.clipAudio.duration))
+                ? this.clipAudio.duration
+                : Math.max(0.5, sent.end - sent.start);
+            const cur = Math.min(dur, Math.max(0, this.clipAudio.currentTime || 0));
+            const pct = dur ? Math.min(100, (cur / dur) * 100) : 0;
+            if (fill) fill.style.width = `${pct}%`;
+            if (timeLabel) timeLabel.textContent = `${this.formatTime(cur)} / ${this.formatTime(dur)}`;
+            return;
+        }
+
+        if (!this.audio) return;
         const isPlaying = !this.audio.paused && this.clipActive;
         if (playIcon) {
             playIcon.className = isPlaying ? 'fa-solid fa-pause' : 'fa-solid fa-play';
@@ -2166,6 +2430,7 @@ class DictationManager {
     setSpeed(spd) {
         this.currentSpeed = spd;
         if (this.audio) this.audio.playbackRate = spd;
+        if (this.clipAudio) this.clipAudio.playbackRate = spd;
         // Sync both blanks & full speed pills
         document.querySelectorAll('#dt-speed-pills .dt-speed-pill, #dt-full-speed-pills .dt-diff-pill').forEach(btn => {
             const val = parseFloat(btn.getAttribute('data-speed'));
@@ -2194,13 +2459,21 @@ class DictationManager {
         if (this.audio) {
             this.audio.pause();
             this.updatePlayPauseIcon(false);
-            this.updateSentenceClipUI();
         }
+        if (this.clipAudio) {
+            this.clipAudio.pause();
+        }
+        this.updateSentenceClipUI();
     }
 
     seekRelative(deltaSeconds) {
-        if (!this.audio || !this.audio.duration) return;
         if (this.mode === 'full') {
+            if (this.usingSlicedWav && this.clipAudio && this.clipAudio.duration) {
+                this.clipAudio.currentTime = Math.min(this.clipAudio.duration, Math.max(0, this.clipAudio.currentTime + deltaSeconds));
+                this.updateSentenceClipUI();
+                return;
+            }
+            if (!this.audio || !this.audio.duration) return;
             const sent = this.activeSentences[this.currentSentenceIdx];
             if (!sent) return;
             const next = Math.min(sent.end, Math.max(sent.start, this.audio.currentTime + deltaSeconds));
@@ -2208,6 +2481,7 @@ class DictationManager {
             this.updateSentenceClipUI();
             return;
         }
+        if (!this.audio || !this.audio.duration) return;
         const next = Math.min(Math.max(0, this.audio.currentTime + deltaSeconds), this.audio.duration);
         this.audio.currentTime = next;
         this.updateTimelineUI();
@@ -2426,6 +2700,7 @@ class DictationManager {
         if (loopToggle) {
             loopToggle.addEventListener('change', () => {
                 this.fullLoopSentence = loopToggle.checked;
+                if (this.clipAudio) this.clipAudio.loop = this.fullLoopSentence;
             });
         }
 
