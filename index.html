@@ -11,7 +11,7 @@
     <!-- Stylesheet -->
     <!-- FontAwesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="styles.css?v=20261105_v17">
+    <link rel="stylesheet" href="styles.css?v=20261205_v01">
     <link rel="stylesheet" href="flower_garden.css?v=20261105_v20">
 </head>
 <body>
@@ -79,6 +79,13 @@
                 <a href="#part3-vocab" class="menu-item" data-view="part3-vocab" style="padding-left: 28px;">
                     <div class="menu-item-badge">V3</div>
                     <span>Từ vựng PART 03</span>
+                </a>
+                
+                <div class="menu-section-label">Luyện kỹ năng chuyên sâu</div>
+                
+                <a href="#dictation" class="menu-item" data-view="dictation">
+                    <div class="menu-item-badge" style="background: linear-gradient(135deg, #06b6d4, #6366f1); color: white;">DT</div>
+                    <span>NGHE CHÉP CHÍNH TẢ</span>
                 </a>
                 
                 <div class="menu-section-label">Luyện đề thi thử</div>
@@ -297,6 +304,25 @@
                                 </div>
                                 <div class="card-action-btn">
                                     <span>Bắt đầu thi thử</span>
+                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Dictation Card -->
+                        <div class="part-card" data-view="dictation" onclick="window.location.hash='#dictation'">
+                            <div class="part-card-header" style="background: linear-gradient(135deg, #06b6d4, #6366f1);">
+                                <span class="part-badge" style="background: rgba(255,255,255,0.25); color: #fff;">DICTATION</span>
+                                <h3>NGHE CHÉP CHÍNH TẢ</h3>
+                            </div>
+                            <div class="part-card-body">
+                                <p>Luyện nghe sâu từ Part 1, Part 2 đến Part 3 với 2 chế độ: Điền từ vào chỗ trống (Dễ / Trung bình / Khó) và Chép toàn bộ bài (Full Dictation) có tua ±3s, lặp A-B và chấm chi tiết từng từ.</p>
+                                <div class="part-stats">
+                                    <span>CHẾ ĐỘ: <strong>2 CHẾ ĐỘ</strong></span>
+                                    <span>NGUỒN BÀI: <strong>PART 1 - 2 - 3</strong></span>
+                                </div>
+                                <div class="card-action-btn">
+                                    <span>Luyện chép chính tả</span>
                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
                                 </div>
                             </div>
@@ -601,6 +627,10 @@
                                 <div class="player-info">
                                     <div class="audio-badge" id="player-part-badge">PART 01</div>
                                     <h3 id="player-title">Practice 01</h3>
+                                    <button type="button" class="btn-quick-dictation" id="practice-quick-dictation-btn" onclick="app.openCurrentPracticeDictation()" title="Luyện nghe chép chính tả chính bài nghe này">
+                                        <i class="fa-solid fa-pen-nib"></i>
+                                        <span>Chép chính tả bài này</span>
+                                    </button>
                                 </div>
                                 
                                 <div class="audio-controls-row">
@@ -669,10 +699,14 @@
                                         <span class="report-value" id="report-accuracy">-</span>
                                     </div>
                                 </div>
-                                <div class="report-actions">
+                                <div class="report-actions" style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;">
                                     <button class="btn btn-primary" onclick="app.sendReportToTeacher()" style="padding: 12px 24px; font-weight: 700; width: auto; max-width: 100%;">
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:16px;height:16px;margin-right:8px; display: inline-block; vertical-align: middle;"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
                                         GỬI BÁO CÁO QUA FACEBOOK CHAT
+                                    </button>
+                                    <button type="button" class="btn btn-dictation-accent" onclick="app.openCurrentPracticeDictation()" style="padding: 12px 24px; font-weight: 700; width: auto; max-width: 100%;">
+                                        <i class="fa-solid fa-pen-nib" style="margin-right: 8px;"></i>
+                                        LUYỆN NGHE CHÉP CHÍNH TẢ BÀI NÀY
                                     </button>
                                 </div>
                             </div>
@@ -794,6 +828,262 @@
                         </div>
                     </div>
                 </section>
+
+                <!-- 7. DICTATION CATALOG VIEW -->
+                <section class="view-panel" id="view-dictation">
+                    <div class="dictation-hero glass-card">
+                        <div class="dictation-hero-text">
+                            <span class="dictation-hero-pill"><i class="fa-solid fa-headphones"></i> DICTATION STUDIO</span>
+                            <h2>NGHE CHÉP CHÍNH TẢ VSTEP</h2>
+                            <p>Rèn phản xạ nghe chi tiết từng từ, nối âm và chính tả trực tiếp từ kho bài nghe Part 1, Part 2 và Part 3. Hỗ trợ 2 chế độ: <strong>Điền từ vào chỗ trống</strong> và <strong>Chép toàn bộ</strong>, tua nhanh ±3 giây, lặp đoạn A-B và chấm điểm tức thì.</p>
+                        </div>
+                        <div class="dictation-hero-stats" id="dictation-summary-stats">
+                            <div class="dt-stat-box">
+                                <span class="dt-stat-num" id="dt-stat-completed">0</span>
+                                <span class="dt-stat-label">Bài đã hoàn thành</span>
+                            </div>
+                            <div class="dt-stat-box">
+                                <span class="dt-stat-num" id="dt-stat-unlocked">0</span>
+                                <span class="dt-stat-label">Bài đang mở khóa</span>
+                            </div>
+                            <div class="dt-stat-box">
+                                <span class="dt-stat-num" id="dt-stat-avg">0%</span>
+                                <span class="dt-stat-label">Độ chính xác TB</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Filter & Search Bar -->
+                    <div class="dictation-toolbar">
+                        <div class="dictation-filter-tabs" id="dictation-filter-tabs">
+                            <button type="button" class="dt-filter-btn active" data-filter="all">Tất cả</button>
+                            <button type="button" class="dt-filter-btn" data-filter="p1-theory">Part 1 · Lý thuyết (Ngắn)</button>
+                            <button type="button" class="dt-filter-btn" data-filter="p1-practice">Part 1 · Đề tổng hợp</button>
+                            <button type="button" class="dt-filter-btn" data-filter="p2">Part 2 · Hội thoại dài</button>
+                            <button type="button" class="dt-filter-btn" data-filter="p3">Part 3 · Bài nói dài</button>
+                        </div>
+                        <div class="dictation-search-wrap">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" id="dictation-search-input" placeholder="Tìm bài nghe chép chính tả...">
+                        </div>
+                    </div>
+
+                    <!-- Catalog Grid -->
+                    <div class="dictation-catalog-grid" id="dictation-catalog-grid">
+                        <!-- Dynamically rendered -->
+                    </div>
+                </section>
+
+                <!-- 8. ACTIVE DICTATION STUDIO VIEW -->
+                <section class="view-panel" id="view-dictation-run">
+                    <div class="dictation-studio-wrapper">
+                        <!-- Studio Top Bar -->
+                        <div class="dictation-studio-topbar glass-card">
+                            <div class="dt-topbar-left">
+                                <button type="button" class="btn btn-secondary dt-back-btn" id="dt-back-btn">
+                                    <i class="fa-solid fa-arrow-left"></i>
+                                    <span id="dt-back-btn-label">Thư viện Chép chính tả</span>
+                                </button>
+                                <div class="dt-lesson-meta">
+                                    <span class="audio-badge bg-purple" id="dt-part-badge">PART 01</span>
+                                    <h3 id="dt-lesson-title">Đang tải bài nghe...</h3>
+                                    <span class="dt-lesson-subtitle" id="dt-lesson-subtitle"></span>
+                                </div>
+                            </div>
+
+                            <!-- Mode Switcher -->
+                            <div class="dt-mode-switcher" role="tablist" aria-label="Chế độ chép chính tả">
+                                <button type="button" class="dt-mode-btn active" data-mode="blanks" id="dt-mode-blanks">
+                                    <i class="fa-solid fa-puzzle-piece"></i>
+                                    <span>Điền vào chỗ trống</span>
+                                </button>
+                                <button type="button" class="dt-mode-btn" data-mode="full" id="dt-mode-full">
+                                    <i class="fa-solid fa-keyboard"></i>
+                                    <span>Chép toàn bộ (Full)</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Sticky Dictation Audio Player -->
+                        <div class="glass-card dt-player-card" id="dt-player-card">
+                            <div class="dt-player-main">
+                                <div class="dt-player-controls-left">
+                                    <button type="button" class="dt-ctrl-btn" id="dt-rewind-btn" title="Tua lùi 3 giây (Alt + ←)">
+                                        <i class="fa-solid fa-rotate-left"></i>
+                                        <span>-3s</span>
+                                    </button>
+                                    <button type="button" class="play-pause-btn dt-play-btn" id="dt-play-btn" aria-label="Phát hoặc dừng (Alt + Space)">
+                                        <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                                        <svg class="icon-pause hidden" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                                    </button>
+                                    <button type="button" class="dt-ctrl-btn" id="dt-forward-btn" title="Tua tới 3 giây (Alt + →)">
+                                        <i class="fa-solid fa-rotate-right"></i>
+                                        <span>+3s</span>
+                                    </button>
+                                </div>
+
+                                <div class="dt-timeline-wrap">
+                                    <span class="time-text" id="dt-current-time">0:00</span>
+                                    <div class="progress-bar-slider dt-slider" id="dt-progress-slider">
+                                        <div class="dt-ab-region hidden" id="dt-ab-region"></div>
+                                        <div class="progress-slider-fill" id="dt-progress-fill" style="width: 0%"></div>
+                                        <div class="progress-slider-handle" id="dt-progress-handle" style="left: 0%"></div>
+                                    </div>
+                                    <span class="time-text" id="dt-total-time">0:00</span>
+                                </div>
+
+                                <div class="dt-player-controls-right">
+                                    <div class="dt-speed-pills" id="dt-speed-pills" title="Tốc độ phát âm thanh">
+                                        <button type="button" class="dt-speed-pill" data-speed="0.6">0.6x</button>
+                                        <button type="button" class="dt-speed-pill" data-speed="0.75">0.75x</button>
+                                        <button type="button" class="dt-speed-pill" data-speed="0.85">0.85x</button>
+                                        <button type="button" class="dt-speed-pill active" data-speed="1">1.0x</button>
+                                        <button type="button" class="dt-speed-pill" data-speed="1.25">1.25x</button>
+                                    </div>
+                                    <button type="button" class="dt-ab-btn" id="dt-ab-btn" title="Đặt đoạn lặp A-B để nghe đi nghe lại 1 câu khó">
+                                        <i class="fa-solid fa-repeat"></i>
+                                        <span id="dt-ab-label">Lặp A-B</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="dt-shortcuts-bar">
+                                <span><kbd>Alt</kbd> + <kbd>Space</kbd> Phát / Dừng</span>
+                                <span><kbd>Alt</kbd> + <kbd>←</kbd> Tua lùi 3s</span>
+                                <span><kbd>Alt</kbd> + <kbd>→</kbd> Tua tới 3s</span>
+                                <span id="dt-ab-status" class="dt-ab-status hidden"></span>
+                            </div>
+                            <audio id="dt-native-audio" preload="auto"></audio>
+                        </div>
+
+                        <!-- Mode-Specific Sub-Toolbar -->
+                        <div class="dt-options-bar glass-card" id="dt-options-bar">
+                            <!-- Blanks Mode Controls -->
+                            <div class="dt-blanks-controls" id="dt-blanks-controls">
+                                <div class="dt-option-group">
+                                    <span class="dt-option-label">Mức độ đục lỗ:</span>
+                                    <div class="dt-diff-pills" id="dt-diff-pills">
+                                        <button type="button" class="dt-diff-pill active" data-diff="easy">Dễ (~25%)</button>
+                                        <button type="button" class="dt-diff-pill" data-diff="medium">Trung bình (~45%)</button>
+                                        <button type="button" class="dt-diff-pill" data-diff="hard">Khó (~70%)</button>
+                                    </div>
+                                </div>
+                                <div class="dt-option-actions">
+                                    <button type="button" class="dt-tool-btn" id="dt-randomize-btn" title="Tạo bộ chỗ trống mới">
+                                        <i class="fa-solid fa-shuffle"></i> Đổi chỗ trống
+                                    </button>
+                                    <button type="button" class="dt-tool-btn" id="dt-hint-letter-btn" title="Gợi ý chữ cái đầu của ô đang chọn hoặc tất cả ô chưa điền">
+                                        <i class="fa-solid fa-lightbulb"></i> Gợi ý chữ đầu
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Full Dictation Controls -->
+                            <div class="dt-full-controls hidden" id="dt-full-controls">
+                                <div class="dt-option-group">
+                                    <span class="dt-option-label">Kiểu hiển thị:</span>
+                                    <div class="dt-diff-pills" id="dt-full-layout-pills">
+                                        <button type="button" class="dt-diff-pill active" data-layout="segmented">Chia từng câu / đoạn</button>
+                                        <button type="button" class="dt-diff-pill" data-layout="whole">Chép cả bài</button>
+                                    </div>
+                                </div>
+                                <div class="dt-option-actions">
+                                    <button type="button" class="dt-tool-btn" id="dt-full-hint-btn" title="Gợi ý từ tiếp theo còn thiếu trong đoạn đang gõ">
+                                        <i class="fa-solid fa-wand-magic-sparkles"></i> Gợi ý từ tiếp theo
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Shared Helpers -->
+                            <div class="dt-shared-helpers">
+                                <label class="dt-toggle-label">
+                                    <input type="checkbox" id="dt-toggle-vi">
+                                    <span>Hiện dịch Tiếng Việt</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- Main Workspace Area -->
+                        <div class="glass-card dt-workspace-card" id="dt-workspace-card">
+                            <!-- Part 1 Practice Question Selector (visible only for multi-question Part 1 Practice) -->
+                            <div class="dt-subitem-tabs hidden" id="dt-subitem-tabs"></div>
+
+                            <!-- Dynamic Content (Blanks Passage OR Full Dictation Segments) -->
+                            <div class="dt-stage" id="dt-stage"></div>
+
+                            <!-- Optional Vietnamese Translation Box -->
+                            <div class="dt-vi-box hidden" id="dt-vi-box">
+                                <div class="dt-vi-title"><i class="fa-solid fa-language"></i> Bản dịch Tiếng Việt tham khảo</div>
+                                <div class="dt-vi-content" id="dt-vi-content"></div>
+                            </div>
+
+                            <!-- Action Footer -->
+                            <div class="dt-workspace-actions">
+                                <div class="dt-progress-indicator" id="dt-progress-indicator">Đã điền: 0 / 0</div>
+                                <div class="dt-action-buttons">
+                                    <button type="button" class="btn btn-secondary" id="dt-reset-btn">
+                                        <i class="fa-solid fa-arrow-rotate-left"></i> Làm lại
+                                    </button>
+                                    <button type="button" class="btn btn-secondary" id="dt-reveal-btn">
+                                        <i class="fa-solid fa-eye"></i> Xem đáp án
+                                    </button>
+                                    <button type="button" class="btn btn-primary" id="dt-check-btn">
+                                        <i class="fa-solid fa-check-double"></i> KIỂM TRA BÀI LÀM
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Result Summary Banner -->
+                        <div class="glass-card dt-result-card hidden" id="dt-result-card">
+                            <div class="dt-result-top">
+                                <div class="dt-score-ring" id="dt-score-ring">
+                                    <span id="dt-result-percent">0%</span>
+                                </div>
+                                <div class="dt-result-info">
+                                    <h3 id="dt-result-heading">KẾT QUẢ NGHE CHÉP CHÍNH TẢ</h3>
+                                    <p id="dt-result-detail"></p>
+                                    <p class="dt-result-feedback" id="dt-result-feedback"></p>
+                                </div>
+                            </div>
+                            <div class="dt-result-actions">
+                                <button type="button" class="btn btn-secondary" id="dt-retry-btn">
+                                    <i class="fa-solid fa-rotate"></i> Luyện lại bài này
+                                </button>
+                                <button type="button" class="btn btn-primary" id="dt-copy-report-btn">
+                                    <i class="fa-brands fa-facebook-messenger"></i> Gửi kết quả cho Miss Nguyệt
+                                </button>
+                                <button type="button" class="btn btn-dictation-accent" id="dt-next-lesson-btn">
+                                    <span>Bài tiếp theo</span> <i class="fa-solid fa-arrow-right"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Collapsible Original Transcript & Vocabulary Reference -->
+                        <div class="glass-card dt-reference-card" id="dt-reference-card">
+                            <button type="button" class="dt-reference-toggle" id="dt-reference-toggle">
+                                <span><i class="fa-solid fa-book-open"></i> Transcript gốc song ngữ & Từ vựng bài nghe</span>
+                                <i class="fa-solid fa-chevron-down dt-chevron"></i>
+                            </button>
+                            <div class="dt-reference-body hidden" id="dt-reference-body">
+                                <div class="transcript-layout">
+                                    <div class="transcript-column">
+                                        <h4 class="column-title" style="margin-bottom: 8px; font-size: 0.9rem; font-weight: bold; color: var(--color-primary);">Tiếng Anh (Transcript gốc)</h4>
+                                        <div class="transcript-content text-en" id="dt-ref-en"></div>
+                                    </div>
+                                    <div class="transcript-column">
+                                        <h4 class="column-title" style="margin-bottom: 8px; font-size: 0.9rem; font-weight: bold; color: var(--color-secondary);">Tiếng Việt</h4>
+                                        <div class="transcript-content text-vi" id="dt-ref-vi"></div>
+                                    </div>
+                                </div>
+                                <div class="dt-ref-vocab-wrap hidden" id="dt-ref-vocab-wrap">
+                                    <h4 style="margin: 20px 0 12px; font-size: 0.95rem; font-weight: bold; color: var(--color-primary);">TỪ VỰNG HỮU ÍCH</h4>
+                                    <div class="vocab-cards" id="dt-ref-vocab"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
                 
             </main>
             
@@ -855,8 +1145,13 @@
     <script src="data.js?v=14"></script>
     <script src="mock_test_data.js?v=11"></script>
     <script src="vocab_data.js?v=5"></script>
-    <script src="app.js?v=20261202_v02"></script>
+    <script src="dictation.js?v=20261205_v01"></script>
+    <script src="app.js?v=20261205_v01"></script>
     <script src="flower_definitions.js?v=20261105_v20"></script>
     <script src="flower_garden.js?v=20261105_v20"></script>
+
+<!-- VSTEP-ACCESS-TRACKER:START -->
+<script src="vstep_access_tracker.js?v=2026120501" data-site-id="vsteplistening" data-site-name="LISTENING VSTEP"></script>
+<!-- VSTEP-ACCESS-TRACKER:END -->
 </body>
 </html>

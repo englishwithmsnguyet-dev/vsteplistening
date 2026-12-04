@@ -97,6 +97,11 @@ class VstepApp {
             this.renderVocab();
             this.applyLocks();
             this.updateStats();
+            if (window.DictationManager) {
+                this.dictation = new window.DictationManager(this);
+                this.dictation.init();
+                window.dictationManager = this.dictation;
+            }
         } catch (err) {
             console.error("Failed to load project database:", err);
             alert("Không thể tải cơ sở dữ liệu học tập. Vui lòng chạy máy chủ cục bộ hoặc thử lại!");
@@ -796,7 +801,7 @@ class VstepApp {
     /* --- APPLICATION ROUTING --- */
     handleRouting() {
         const hash = window.location.hash.replace('#', '') || 'dashboard';
-        const validViews = ['flower-garden', 'dashboard', 'part1', 'part1-vocab', 'part2', 'part2-vocab', 'part3', 'part3-vocab', 'statistics', 'practice-run', 'mocktest'];
+        const validViews = ['flower-garden', 'dashboard', 'part1', 'part1-vocab', 'part2', 'part2-vocab', 'part3', 'part3-vocab', 'dictation', 'dictation-run', 'statistics', 'practice-run', 'mocktest'];
         
         if (hash === 'part1-vocab' && !this.isItemUnlocked('part1-vocab', '', false)) {
             this.promptUnlock('part1-vocab', '', false, () => {
@@ -826,6 +831,13 @@ class VstepApp {
             // If exiting practice, make sure audio is stopped
             if (hash !== 'practice-run' && this.elements.audio && this.elements.audio.src) {
                 this.stopAudio();
+            }
+            if (hash !== 'dictation-run' && this.dictation) {
+                this.dictation.stopAudio();
+            }
+            if (hash === 'dictation-run' && (!this.dictation || !this.dictation.currentLesson)) {
+                this.switchView('dictation');
+                return;
             }
             this.switchView(hash);
         } else {
@@ -1174,6 +1186,9 @@ class VstepApp {
                 }
             }
         }
+        if (this.dictation) {
+            this.dictation.renderCatalog();
+        }
     }
 
     switchView(viewName) {
@@ -1218,12 +1233,19 @@ class VstepApp {
             if (viewName === 'flower-garden' && window.FlowerGarden) {
                 window.FlowerGarden.render();
             }
+            if (viewName === 'dictation' && this.dictation) {
+                this.dictation.renderCatalog();
+            }
+        }
+        if (viewName !== 'dictation-run' && this.dictation) {
+            this.dictation.stopAudio();
         }
         
         // Update Sidebar menu
+        const activeMenuKey = viewName === 'dictation-run' ? 'dictation' : viewName;
         document.querySelectorAll('.menu-item').forEach(item => {
             item.classList.remove('active');
-            if (item.getAttribute('data-view') === viewName) {
+            if (item.getAttribute('data-view') === activeMenuKey) {
                 item.classList.add('active');
             }
         });
@@ -1238,6 +1260,8 @@ class VstepApp {
             'part2-vocab': { parent: 'Từ vựng', current: 'Từ vựng PART 02' },
             'part3': { parent: 'Luyện tập', current: 'PART 03: LONG TALKS' },
             'part3-vocab': { parent: 'Từ vựng', current: 'Từ vựng PART 03' },
+            'dictation': { parent: 'Luyện kỹ năng sâu', current: 'NGHE CHÉP CHÍNH TẢ' },
+            'dictation-run': { parent: 'Nghe chép chính tả', current: 'Phòng luyện chép chính tả' },
             'statistics': { parent: 'Tiện ích', current: 'Tiến độ học tập' },
             'practice-run': { parent: 'Phòng thi', current: 'Đang làm bài nghe' },
             'mocktest': { parent: 'Thi thử', current: 'LISTENING MOCK TEST 01' }
@@ -1804,8 +1828,14 @@ class VstepApp {
             const qText = item.question ? item.question.replace(/^:\s*/, '') : '';
             const qTextVi = item.question_vi ? item.question_vi.replace(/^:\s*/, '') : '';
             
+            const exNumVal = item.number || index + 1;
             const exampleLabelHtml = this.activeSession.isTheory ? `
-                <span class="example-label">EXAMPLE ${String(item.number || index + 1).padStart(2, '0')}</span>
+                <div class="example-card-top-row">
+                    <span class="example-label">EXAMPLE ${String(exNumVal).padStart(2, '0')}</span>
+                    <button type="button" class="btn-example-dictation" onclick="app.openTheoryExampleDictation('${dataObj.id}', ${exNumVal})" title="Luyện nghe chép chính tả đoạn ví dụ này">
+                        <i class="fa-solid fa-pen-nib"></i> Chép chính tả ví dụ này
+                    </button>
+                </div>
             ` : '';
             
             card.innerHTML = `
@@ -1847,6 +1877,16 @@ class VstepApp {
                 this.activeSession.userAnswers[qNum] = letter;
             });
         });
+    }
+
+    openCurrentPracticeDictation() {
+        if (!this.dictation || !this.activeSession || !this.activeSession.id) return;
+        this.dictation.openFromPractice(this.activeSession.part, this.activeSession.id, this.activeSession.isTheory);
+    }
+
+    openTheoryExampleDictation(theoryId, exampleNum) {
+        if (!this.dictation) return;
+        this.dictation.openFromPractice(1, theoryId, true, exampleNum);
     }
 
     submitPractice() {

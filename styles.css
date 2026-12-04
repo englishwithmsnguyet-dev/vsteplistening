@@ -3515,3 +3515,1226 @@ mark.hl-highlight {
         font-size: 1.35rem !important;
     }
 }
+
+
+/* ==========================================================================
+   DICTATION STUDIO (NGHE CHÉP CHÍNH TẢ) STYLES
+   ========================================================================== */
+
+/* Quick-launch Dictation Buttons inside Practice & Theory */
+.player-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.btn-quick-dictation {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(6, 182, 212, 0.45);
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.14), rgba(99, 102, 241, 0.14));
+    color: var(--text-primary);
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-quick-dictation:hover {
+    background: linear-gradient(135deg, #06b6d4, #6366f1);
+    color: #fff;
+    border-color: transparent;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(6, 182, 212, 0.3);
+}
+
+.btn-dictation-accent {
+    background: linear-gradient(135deg, #06b6d4, #6366f1) !important;
+    color: #ffffff !important;
+    border: none !important;
+    box-shadow: 0 6px 18px rgba(6, 182, 212, 0.28);
+    transition: all 0.2s ease;
+}
+
+.btn-dictation-accent:hover {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+    box-shadow: 0 8px 22px rgba(99, 102, 241, 0.35);
+}
+
+.example-card-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.btn-example-dictation {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(6, 182, 212, 0.4);
+    background: rgba(6, 182, 212, 0.1);
+    color: var(--color-secondary);
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.btn-example-dictation:hover {
+    background: linear-gradient(135deg, #06b6d4, #6366f1);
+    color: #fff;
+    border-color: transparent;
+    transform: translateY(-1px);
+}
+
+/* Catalog View */
+.dictation-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    flex-wrap: wrap;
+    padding: 28px;
+    margin-bottom: 24px;
+    border: 1px solid rgba(6, 182, 212, 0.28);
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.1), rgba(99, 102, 241, 0.08));
+}
+
+.dictation-hero-text {
+    flex: 1 1 420px;
+}
+
+.dictation-hero-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    background: linear-gradient(135deg, #06b6d4, #6366f1);
+    color: #fff;
+    margin-bottom: 12px;
+}
+
+.dictation-hero-text h2 {
+    font-size: 1.55rem;
+    margin-bottom: 8px;
+    color: var(--text-primary);
+}
+
+.dictation-hero-text p {
+    color: var(--text-secondary);
+    line-height: 1.65;
+    font-size: 0.94rem;
+}
+
+.dictation-hero-stats {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.dt-stat-box {
+    min-width: 118px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    text-align: center;
+    box-shadow: var(--shadow-sm);
+}
+
+.dt-stat-num {
+    display: block;
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--color-primary);
+    line-height: 1.15;
+}
+
+.dt-stat-label {
+    display: block;
+    margin-top: 4px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+/* Catalog Toolbar */
+.dictation-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-bottom: 22px;
+}
+
+.dictation-filter-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.dt-filter-btn {
+    padding: 9px 15px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.dt-filter-btn:hover {
+    border-color: var(--color-primary);
+    color: var(--text-primary);
+}
+
+.dt-filter-btn.active {
+    background: linear-gradient(135deg, #06b6d4, #6366f1);
+    color: #fff;
+    border-color: transparent;
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25);
+}
+
+.dictation-search-wrap {
+    position: relative;
+    min-width: 240px;
+    flex: 0 1 300px;
+}
+
+.dictation-search-wrap i {
+    position: absolute;
+    left: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    font-size: 0.88rem;
+}
+
+.dictation-search-wrap input {
+    width: 100%;
+    padding: 10px 14px 10px 38px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 0.88rem;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dictation-search-wrap input:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-primary-light);
+}
+
+/* Catalog Grid */
+.dictation-catalog-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 18px;
+}
+
+.dt-catalog-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    padding: 20px;
+    cursor: pointer;
+    transition: all 0.22s ease;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: relative;
+    box-shadow: var(--shadow-sm);
+}
+
+.dt-catalog-card:hover:not(.locked) {
+    transform: translateY(-3px);
+    border-color: rgba(6, 182, 212, 0.55);
+    box-shadow: var(--shadow-md);
+}
+
+.dt-catalog-card.locked {
+    opacity: 0.72;
+    border-style: dashed;
+}
+
+.dt-catalog-card.completed {
+    border-color: rgba(16, 185, 129, 0.45);
+}
+
+.dt-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.dt-part-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.dt-part-tag.p1-theory { background: rgba(99, 102, 241, 0.16); color: var(--color-primary); }
+.dt-part-tag.p1-practice { background: rgba(6, 182, 212, 0.16); color: var(--color-secondary); }
+.dt-part-tag.p2 { background: rgba(16, 185, 129, 0.16); color: var(--color-success); }
+.dt-part-tag.p3 { background: rgba(245, 158, 11, 0.16); color: var(--color-warning); }
+
+.dt-score-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 800;
+    background: var(--color-success-light);
+    color: var(--color-success);
+}
+
+.dt-lock-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background: var(--color-warning-light);
+    color: var(--color-warning);
+}
+
+.dt-card-title {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    text-transform: none;
+    line-height: 1.35;
+}
+
+.dt-card-sub {
+    font-size: 0.83rem;
+    color: var(--text-secondary);
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.dt-card-footer {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 600;
+}
+
+.dt-card-cta {
+    color: var(--color-primary);
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.dt-empty-state {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 48px 20px;
+    color: var(--text-muted);
+    background: var(--bg-surface);
+    border: 1px dashed var(--border-color);
+    border-radius: 16px;
+}
+
+/* Studio Layout */
+.dictation-studio-wrapper {
+    max-width: 1020px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding-bottom: 48px;
+}
+
+.dictation-studio-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 18px 22px;
+}
+
+.dt-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.dt-back-btn {
+    padding: 9px 14px !important;
+    font-size: 0.84rem !important;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: auto !important;
+}
+
+.dt-lesson-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.dt-lesson-meta h3 {
+    font-size: 1.05rem;
+    color: var(--text-primary);
+    text-transform: none;
+    margin: 0;
+}
+
+.dt-lesson-subtitle {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.dt-mode-switcher {
+    display: inline-flex;
+    padding: 4px;
+    border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    gap: 4px;
+}
+
+.dt-mode-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 15px;
+    border-radius: 9px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.dt-mode-btn.active {
+    background: linear-gradient(135deg, #06b6d4, #6366f1);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+}
+
+/* Sticky Dictation Audio Player */
+.dt-player-card {
+    position: sticky;
+    top: 76px;
+    z-index: 30;
+    padding: 16px 20px;
+    border: 1px solid rgba(6, 182, 212, 0.32);
+    box-shadow: var(--shadow-md);
+    backdrop-filter: blur(12px);
+}
+
+.dt-player-main {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.dt-player-controls-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.dt-ctrl-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.dt-ctrl-btn:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+}
+
+.dt-play-btn {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+}
+
+.dt-timeline-wrap {
+    flex: 1 1 220px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.dt-slider {
+    position: relative;
+}
+
+.dt-ab-region {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: rgba(245, 158, 11, 0.45);
+    border-left: 2px solid #f59e0b;
+    border-right: 2px solid #f59e0b;
+    border-radius: 4px;
+    pointer-events: none;
+    z-index: 1;
+}
+
+.dt-player-controls-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.dt-speed-pills {
+    display: inline-flex;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    padding: 3px;
+    gap: 2px;
+}
+
+.dt-speed-pill {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 5px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.dt-speed-pill.active {
+    background: var(--color-primary);
+    color: #fff;
+}
+
+.dt-ab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.dt-ab-btn:hover {
+    border-color: var(--color-warning);
+    color: var(--color-warning);
+}
+
+.dt-ab-btn.setting-b {
+    background: var(--color-warning-light);
+    border-color: var(--color-warning);
+    color: var(--color-warning);
+}
+
+.dt-ab-btn.active-loop {
+    background: var(--color-warning);
+    border-color: var(--color-warning);
+    color: #fff;
+}
+
+.dt-shortcuts-bar {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border-color);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.dt-shortcuts-bar kbd {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 0.72rem;
+    font-weight: 700;
+    font-family: monospace;
+}
+
+.dt-ab-status {
+    margin-left: auto;
+    color: var(--color-warning);
+    font-weight: 700;
+}
+
+/* Options Bar */
+.dt-options-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 14px 20px;
+}
+
+.dt-blanks-controls,
+.dt-full-controls {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.dt-option-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.dt-option-label {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.dt-diff-pills {
+    display: inline-flex;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    padding: 3px;
+    gap: 3px;
+}
+
+.dt-diff-pill {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 6px 11px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.dt-diff-pill.active {
+    background: var(--color-primary);
+    color: #fff;
+}
+
+.dt-option-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.dt-tool-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+}
+
+.dt-tool-btn:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    background: var(--color-primary-light);
+}
+
+.dt-shared-helpers {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.dt-toggle-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+}
+
+.dt-toggle-label input {
+    accent-color: var(--color-primary);
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+}
+
+/* Sub-item selector (for Part 1 Practice with 8 questions) */
+.dt-subitem-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.dt-subitem-label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+    margin-right: 4px;
+}
+
+.dt-subitem-tab {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.dt-subitem-tab:hover {
+    border-color: var(--color-primary);
+    color: var(--text-primary);
+}
+
+.dt-subitem-tab.active {
+    background: var(--color-primary);
+    color: #fff;
+    border-color: transparent;
+}
+
+.dt-subitem-tab.done-tab {
+    border-color: var(--color-success);
+}
+
+/* Workspace Card */
+.dt-workspace-card {
+    padding: 26px;
+}
+
+/* Fill-in-the-Blanks Passage */
+.dt-blanks-passage {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.dt-line-block {
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    line-height: 2.35;
+    font-size: 1.02rem;
+    color: var(--text-primary);
+}
+
+.dt-speaker-badge {
+    display: inline-block;
+    padding: 2px 9px;
+    margin-right: 8px;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    background: var(--color-primary-light);
+    color: var(--color-primary);
+    vertical-align: baseline;
+}
+
+.dt-speaker-badge.speaker-w {
+    background: rgba(236, 72, 153, 0.16);
+    color: #ec4899;
+}
+
+.dt-blank-wrap {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    position: relative;
+    margin: 0 2px;
+    vertical-align: baseline;
+}
+
+.dt-blank-input {
+    border: none;
+    border-bottom: 2px solid var(--color-primary);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 0.98rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px 6px 2px 2px;
+    outline: none;
+    text-align: center;
+    transition: all 0.18s ease;
+    font-family: inherit;
+    line-height: 1.3;
+}
+
+.dt-blank-input:focus {
+    background: var(--color-primary-light);
+    box-shadow: 0 0 0 3px var(--color-primary-light);
+}
+
+.dt-blank-input.is-correct {
+    border-bottom-color: var(--color-success);
+    background: var(--color-success-light);
+    color: var(--color-success);
+}
+
+.dt-blank-input.is-wrong {
+    border-bottom-color: var(--color-error);
+    background: var(--color-error-light);
+    color: var(--color-error);
+}
+
+.dt-blank-correction {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: var(--color-success-light);
+    color: var(--color-success);
+    font-size: 0.84rem;
+    font-weight: 800;
+    line-height: 1.4;
+}
+
+.dt-blank-hint-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    cursor: pointer;
+    padding: 2px;
+    opacity: 0.65;
+    transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.dt-blank-hint-btn:hover {
+    opacity: 1;
+    color: var(--color-warning);
+}
+
+/* Full Dictation Mode */
+.dt-full-segments {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.dt-segment-card {
+    padding: 16px 18px;
+    border-radius: 14px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    transition: border-color 0.2s ease;
+}
+
+.dt-segment-card.focused-seg {
+    border-color: var(--color-primary);
+}
+
+.dt-segment-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+}
+
+.dt-segment-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.dt-seg-word-count {
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    font-size: 0.74rem;
+    color: var(--text-muted);
+}
+
+.dt-seg-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.dt-seg-mini-btn {
+    border: 1px solid var(--border-color);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 5px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.dt-seg-mini-btn:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+}
+
+.dt-full-textarea {
+    width: 100%;
+    min-height: 76px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 0.98rem;
+    line-height: 1.6;
+    resize: vertical;
+    outline: none;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.dt-full-textarea.whole-mode {
+    min-height: 220px;
+}
+
+.dt-full-textarea:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-primary-light);
+}
+
+.dt-diff-output {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    line-height: 1.9;
+    font-size: 0.95rem;
+}
+
+.dt-diff-legend {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px dashed var(--border-color);
+}
+
+.dt-word-ok {
+    color: var(--color-success);
+    font-weight: 700;
+}
+
+.dt-word-wrong {
+    color: var(--color-error);
+    text-decoration: line-through;
+    background: var(--color-error-light);
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-weight: 600;
+}
+
+.dt-word-missing {
+    color: var(--color-warning);
+    background: var(--color-warning-light);
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-weight: 700;
+    border-bottom: 2px solid var(--color-warning);
+}
+
+/* Vietnamese Translation Helper Box */
+.dt-vi-box {
+    margin-top: 20px;
+    padding: 16px 18px;
+    border-radius: 12px;
+    background: var(--color-secondary-light);
+    border: 1px solid rgba(14, 165, 233, 0.3);
+}
+
+.dt-vi-title {
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: var(--color-secondary);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.dt-vi-content {
+    font-size: 0.92rem;
+    line-height: 1.65;
+    color: var(--text-primary);
+}
+
+.dt-vi-content p {
+    margin-bottom: 6px;
+}
+
+/* Workspace Action Footer */
+.dt-workspace-actions {
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+
+.dt-progress-indicator {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.dt-action-buttons {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.dt-action-buttons .btn {
+    width: auto;
+    padding: 11px 18px;
+    font-size: 0.86rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+/* Result Summary Card */
+.dt-result-card {
+    padding: 24px;
+    border: 2px solid rgba(16, 185, 129, 0.45);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(6, 182, 212, 0.06));
+}
+
+.dt-result-top {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+}
+
+.dt-score-ring {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.35rem;
+    font-weight: 900;
+    color: #fff;
+    background: linear-gradient(135deg, #10b981, #06b6d4);
+    box-shadow: 0 8px 20px rgba(16, 185, 129, 0.35);
+    flex-shrink: 0;
+}
+
+.dt-score-ring.score-mid {
+    background: linear-gradient(135deg, #f59e0b, #f97316);
+    box-shadow: 0 8px 20px rgba(245, 158, 11, 0.35);
+}
+
+.dt-score-ring.score-low {
+    background: linear-gradient(135deg, #ef4444, #ec4899);
+    box-shadow: 0 8px 20px rgba(239, 68, 68, 0.35);
+}
+
+.dt-result-info h3 {
+    font-size: 1.15rem;
+    margin-bottom: 6px;
+    color: var(--text-primary);
+}
+
+.dt-result-info p {
+    font-size: 0.92rem;
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.dt-result-feedback {
+    margin-top: 4px;
+    font-weight: 700;
+    color: var(--text-primary) !important;
+}
+
+.dt-result-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.dt-result-actions .btn {
+    width: auto;
+    padding: 11px 18px;
+    font-size: 0.86rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+/* Collapsible Reference Transcript & Vocab */
+.dt-reference-card {
+    padding: 0;
+    overflow: hidden;
+}
+
+.dt-reference-toggle {
+    width: 100%;
+    padding: 16px 22px;
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    font-size: 0.92rem;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    transition: background 0.18s ease;
+}
+
+.dt-reference-toggle:hover {
+    background: var(--bg-card);
+}
+
+.dt-reference-toggle .dt-chevron {
+    transition: transform 0.2s ease;
+}
+
+.dt-reference-toggle.open .dt-chevron {
+    transform: rotate(180deg);
+}
+
+.dt-reference-body {
+    padding: 0 22px 22px;
+    border-top: 1px solid var(--border-color);
+    padding-top: 18px;
+}
+
+@media (max-width: 768px) {
+    .dt-player-card {
+        position: sticky;
+        top: 64px;
+        padding: 12px 14px;
+    }
+    .dt-shortcuts-bar {
+        display: none;
+    }
+    .dt-workspace-card {
+        padding: 16px;
+    }
+    .dictation-hero {
+        padding: 20px;
+    }
+    .btn-quick-dictation {
+        margin-left: 0;
+    }
+    .dt-workspace-actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .dt-action-buttons {
+        justify-content: stretch;
+    }
+    .dt-action-buttons .btn {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+}
