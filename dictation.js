@@ -1069,8 +1069,8 @@ class DictationManager {
         const sent = this.activeSentences[idx];
         const state = this.sentenceStates[idx] || { text: '', checked: false, correct: 0, total: sent.wordCount, percent: 0, revealed: false };
 
-        const passedCount = Object.values(this.sentenceStates).filter(st => st.checked && st.percent >= 80).length;
-        const checkedCount = Object.values(this.sentenceStates).filter(st => st.checked).length;
+        const passedCount = Object.values(this.sentenceStates).filter(st => st.checked && !st.revealed && st.percent >= 80).length;
+        const checkedCount = Object.values(this.sentenceStates).filter(st => st.checked && !st.revealed).length;
         const progressPct = Math.round(((idx + 1) / totalSents) * 100);
         const clipDuration = Math.max(0.5, (sent.end || 0) - (sent.start || 0));
 
@@ -1078,7 +1078,9 @@ class DictationManager {
         const pillsHtml = this.activeSentences.map((s, i) => {
             const st = this.sentenceStates[i];
             let cls = '';
-            if (st && st.checked) {
+            if (st && st.revealed) {
+                cls = 'revealed';
+            } else if (st && st.checked) {
                 cls = st.percent >= 80 ? 'passed' : 'attempted';
             }
             return `<button type="button" class="dt-sent-pill ${i === idx ? 'active' : ''} ${cls}" data-jump-sent="${i}" title="Câu ${i + 1}">${i + 1}</button>`;
@@ -1098,9 +1100,22 @@ class DictationManager {
             </div>
         ` : '';
 
-        // Diff feedback if checked
+        // Feedback box: distinct styling for Revealed Answer vs User-Checked Diff
         let feedbackHtml = '';
-        if (state.checked) {
+        if (state.revealed) {
+            const hadTyped = state.text && state.text.trim().length > 0;
+            const userDiffHtml = hadTyped ? `<div style="margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border-color);">${this.renderDiffHtml(this.computeWordDiff(sent.text, state.text))}</div>` : '';
+            feedbackHtml = `
+                <div class="dt-sent-feedback-box revealed-box" id="dt-sent-feedback">
+                    <div class="dt-revealed-header">
+                        <i class="fa-solid fa-eye"></i> Đáp án câu ${idx + 1} <span class="dt-revealed-tag">Đã xem đáp án · Không tính điểm</span>
+                    </div>
+                    <div class="dt-revealed-answer-text">${this.escapeHtml(sent.text)}</div>
+                    ${sent.vi ? `<div class="dt-sent-vi-inline"><strong>Dịch nghĩa:</strong> ${this.escapeHtml(sent.vi)}</div>` : ''}
+                    ${userDiffHtml}
+                </div>
+            `;
+        } else if (state.checked) {
             const diff = this.computeWordDiff(sent.text, state.text);
             const isPerfect = diff.total > 0 && diff.correct === diff.total && diff.ops.every(o => o.type === 'ok');
             feedbackHtml = `
@@ -1165,7 +1180,7 @@ class DictationManager {
                         <span class="dt-sent-shortcut-note"><kbd>Alt</kbd> + <kbd>Space</kbd> Nghe lại · <kbd>Enter</kbd> Kiểm tra</span>
                     </div>
                     <textarea
-                        class="dt-sent-textarea ${state.checked && state.percent === 100 ? 'is-perfect' : ''}"
+                        class="dt-sent-textarea ${state.checked && !state.revealed && state.percent === 100 ? 'is-perfect' : ''}"
                         id="dt-sent-textarea"
                         placeholder="Nghe đoạn audio ở trên rồi gõ lại câu tiếng Anh tại đây..."
                         autocomplete="off"
@@ -1278,7 +1293,7 @@ class DictationManager {
                 if (e.key === 'Enter' && !e.shiftKey) {
                     e.preventDefault();
                     const st = this.sentenceStates[this.currentSentenceIdx];
-                    if (st && st.checked && st.percent === 100 && ta.value.trim() === st.text.trim()) {
+                    if (st && st.checked && !st.revealed && st.percent === 100 && ta.value.trim() === st.text.trim()) {
                         // Already 100% checked -> Enter moves straight to next sentence!
                         if (this.currentSentenceIdx + 1 < this.activeSentences.length) {
                             this.goToSentence(this.currentSentenceIdx + 1, this.fullAutoPlayNext);
@@ -1298,14 +1313,11 @@ class DictationManager {
             hintBtn.addEventListener('click', () => this.giveCurrentSentenceWordHint());
         }
 
-        // Reveal sentence answer
+        // Reveal sentence answer (shows answer WITHOUT filling textarea or awarding points)
         const revBtn = document.getElementById('dt-sent-reveal-btn');
         if (revBtn) {
             revBtn.addEventListener('click', () => {
-                if (!ta) return;
-                ta.value = sent.text;
-                this.saveCurrentSentenceDraft();
-                this.checkCurrentSentence(true);
+                this.revealCurrentSentence();
             });
         }
 
@@ -1402,13 +1414,51 @@ class DictationManager {
         }
     }
 
-    checkCurrentSentence(wasRevealed = false) {
+    revealCurrentSentence() {
+        const idx = this.currentSentenceIdx;
+        const sent = this.activeSentences[idx];
+        const ta = document.getElementById('dt-sent-textarea');
+        if (!sent) return;
+
+        const userText = ta ? ta.value : '';
+        const prev = this.sentenceStates[idx];
+        // Keep whatever real score they earned BEFORE revealing, otherwise 0
+        const keptCorrect = (prev && prev.checked && !prev.revealed) ? prev.correct : 0;
+        const keptPercent = (prev && prev.checked && !prev.revealed) ? prev.percent : 0;
+
+        this.sentenceStates[idx] = {
+            text: userText,
+            checked: false,
+            correct: keptCorrect,
+            total: sent.wordCount,
+            percent: keptPercent,
+            revealed: true
+        };
+
+        const stage = document.getElementById('dt-stage');
+        if (stage) this.renderSentenceStudio(stage);
+    }
+
+    checkCurrentSentence() {
         const idx = this.currentSentenceIdx;
         const sent = this.activeSentences[idx];
         const ta = document.getElementById('dt-sent-textarea');
         if (!sent || !ta) return;
 
         const userText = ta.value;
+        const prev = this.sentenceStates[idx];
+        // If user already revealed the answer for this sentence, do not award cheating points
+        if (prev && prev.revealed) {
+            this.sentenceStates[idx] = {
+                ...prev,
+                text: userText,
+                revealed: true
+            };
+            const stage = document.getElementById('dt-stage');
+            if (stage) this.renderSentenceStudio(stage);
+            return;
+        }
+
         const diff = this.computeWordDiff(sent.text, userText);
         const pct = diff.total ? Math.round((diff.correct / diff.total) * 100) : 0;
 
@@ -1418,7 +1468,7 @@ class DictationManager {
             correct: diff.correct,
             total: diff.total,
             percent: pct,
-            revealed: wasRevealed
+            revealed: false
         };
 
         const stage = document.getElementById('dt-stage');
@@ -1438,7 +1488,11 @@ class DictationManager {
         let totalWords = 0;
         this.activeSentences.forEach((sent, idx) => {
             const st = this.sentenceStates[idx];
-            if (st && st.text && st.text.trim()) {
+            if (st && st.revealed) {
+                // Revealed sentences do NOT count newly copied answers; only pre-reveal real score (0 if none)
+                totalCorrect += st.correct || 0;
+                totalWords += sent.wordCount;
+            } else if (st && st.text && st.text.trim()) {
                 const diff = this.computeWordDiff(sent.text, st.text);
                 totalCorrect += diff.correct;
                 totalWords += diff.total;
@@ -1447,7 +1501,8 @@ class DictationManager {
                     checked: true,
                     correct: diff.correct,
                     total: diff.total,
-                    percent: diff.total ? Math.round((diff.correct / diff.total) * 100) : 0
+                    percent: diff.total ? Math.round((diff.correct / diff.total) * 100) : 0,
+                    revealed: false
                 };
             } else {
                 totalWords += sent.wordCount;
@@ -1696,16 +1751,27 @@ class DictationManager {
             const corr = document.getElementById(`${item.id}-corr`);
             if (!inp) return;
             const userVal = inp.value.trim();
-            const isOk = userVal !== '' && this.wordsEqual(userVal, item.answer);
-            inp.classList.remove('is-correct', 'is-wrong');
+            const isOk = !item.revealed && userVal !== '' && this.wordsEqual(userVal, item.answer);
+            inp.classList.remove('is-correct', 'is-wrong', 'is-revealed');
             if (isOk) {
                 correct++;
                 inp.classList.add('is-correct');
-                if (corr) corr.classList.add('hidden');
+                if (corr) {
+                    corr.classList.remove('is-revealed-chip');
+                    corr.classList.add('hidden');
+                }
+            } else if (item.revealed) {
+                inp.classList.add('is-revealed');
+                if (corr) {
+                    corr.textContent = item.answer;
+                    corr.classList.add('is-revealed-chip');
+                    corr.classList.remove('hidden');
+                }
             } else {
                 inp.classList.add('is-wrong');
                 if (corr) {
                     corr.textContent = item.answer;
+                    corr.classList.remove('is-revealed-chip');
                     corr.classList.remove('hidden');
                 }
             }
@@ -1726,11 +1792,21 @@ class DictationManager {
             const inp = document.getElementById(item.id);
             const corr = document.getElementById(`${item.id}-corr`);
             if (!inp) return;
-            if (!this.wordsEqual(inp.value.trim(), item.answer)) {
-                inp.value = item.answer;
-                inp.classList.remove('is-wrong');
+            const userVal = inp.value.trim();
+            if (userVal !== '' && this.wordsEqual(userVal, item.answer) && !item.revealed) {
+                inp.classList.remove('is-wrong', 'is-revealed');
                 inp.classList.add('is-correct');
                 if (corr) corr.classList.add('hidden');
+            } else {
+                // Show answer as a revealed reference WITHOUT marking it green/correct
+                item.revealed = true;
+                inp.classList.remove('is-correct', 'is-wrong');
+                inp.classList.add('is-revealed');
+                if (corr) {
+                    corr.textContent = item.answer;
+                    corr.classList.add('is-revealed-chip');
+                    corr.classList.remove('hidden');
+                }
             }
         });
         this.updateProgressIndicator();

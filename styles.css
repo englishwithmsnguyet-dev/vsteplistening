@@ -5091,3 +5091,63 @@ mark.hl-highlight {
     font-weight: 700;
     font-family: monospace;
 }
+
+
+/* Revealed Answer States (distinct from correct/green) */
+.dt-sent-pill.revealed {
+    background: var(--color-warning-light);
+    border-color: rgba(245, 158, 11, 0.55);
+    color: var(--color-warning);
+}
+
+.dt-sent-pill.revealed.active {
+    background: var(--color-warning);
+    color: #fff;
+    border-color: transparent;
+}
+
+.dt-sent-feedback-box.revealed-box {
+    border-color: rgba(245, 158, 11, 0.5);
+    background: rgba(245, 158, 11, 0.08);
+}
+
+.dt-revealed-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 0.86rem;
+    font-weight: 800;
+    color: var(--color-warning);
+    margin-bottom: 8px;
+}
+
+.dt-revealed-tag {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    background: var(--color-warning-light);
+    color: var(--color-warning);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.dt-revealed-answer-text {
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1.6;
+}
+
+.dt-blank-input.is-revealed {
+    border-color: rgba(245, 158, 11, 0.55);
+    border-bottom-color: var(--color-warning);
+    background: rgba(245, 158, 11, 0.08);
+}
+
+.dt-blank-correction.is-revealed-chip {
+    background: var(--color-warning-light);
+    color: var(--color-warning);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+}
