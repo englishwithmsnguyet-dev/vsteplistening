@@ -82,11 +82,11 @@ class DictationManager {
             'chanel', 'coco', 'chang', 'georgina', 'grimaldi', 'kim', 'larry', 'lin', 'sumner', 'troy',
             'antonia', 'baldridge', 'bautista', 'betty', 'charlie', 'chopin', 'christian', 'diaz', 'dior',
             'dougherty', 'doyle', 'hannan', 'hume', 'ibsen', 'ignacio', 'jackie', 'karl', 'laurier', 'mac',
-            'madison', 'mary', 'michael', 'newton', 'ortega', 'philippe', 'quant', 'raul', 'rose',
+            'madison', 'mary', 'michael', 'newton', 'nicolas', 'nicholas', 'ortega', 'philippe', 'quant', 'raul', 'rose',
             'santiago', 'schumann', 'shakespeare', 'su', 'turbeck', 'zonhop',
             'dublin', 'jakarta', 'berlin', 'morecambe', 'jubilee', 'waterside', 'brayville', 'northport',
             'springdale', 'westland', 'oxbridge', 'oxford', 'harvard', 'shanghai', 'singapore', 'thailand',
-            'tokyo', 'paris', 'london', 'morocco', 'scotland', 'england', 'britain', 'spain', 'germany',
+            'tokyo', 'paris', 'london', 'morocco', 'scotland', 'england', 'britain', 'spain', 'ireland', 'germany',
             'greece', 'america', 'europe', 'washington', 'glasgow', 'temasek', 'translingua', 'cape',
             'parker', 'flo-mart', 'vista-rail', 'glasgow-bound'
         ]);

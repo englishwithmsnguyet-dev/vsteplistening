@@ -2707,10 +2707,10 @@ window.VSTEP_DATA = {
             ],
             "correct": "C",
             "en_transcript": [
-              "He's waiting for his parents in the <span class=\"highlight\">purse’s office on Deck</span>. And to all other passengers, <span class=\"highlight\">we should be docking in the next few minutes</span>. I hope you've enjoyed your <span class=\"highlight\">trip despite the rough seas</span>."
+              "<span class=\"highlight\">Attention, all passengers</span>, this is your captain speaking. There is a four-year-old boy named Nicolas who says he became separated from his mother and father in the snack bar on <span class=\"highlight\">Deck A</span>. He's waiting for his parents in the <span class=\"highlight\">purser’s office on Deck C</span>. And to all other passengers, <span class=\"highlight\">we should be docking in the next few minutes</span>. I hope you've enjoyed your <span class=\"highlight\">trip despite the rough seas</span>."
             ],
             "vi_transcript": [
-              "Cậu ấy đang đợi bố mẹ đến đón tại <span class=\"highlight\">văn phòng của nhân viên ở Boong</span>. Và đối với tất cả các hành khách khác, <span class=\"highlight\">chúng ta sẽ cập bến trong vài phút tới</span>. Tôi hy vọng quí vị đã có một <span class=\"highlight\">chuyến đi vui vẻ dù biển hơi động</span>."
+              "<span class=\"highlight\">Tất cả hành khách chú ý</span>, đây là thuyền trưởng của các bạn đang nói. Có một cậu bé bốn tuổi tên Nicolas nói rằng cậu đã bị lạc khỏi cha mẹ trong quán ăn nhẹ ở <span class=\"highlight\">Boong A</span>. Cậu ấy đang đợi bố mẹ đến đón tại <span class=\"highlight\">văn phòng của nhân viên ở Boong C</span>. Và đối với tất cả các hành khách khác, <span class=\"highlight\">chúng ta sẽ cập bến trong vài phút tới</span>. Tôi hy vọng quí vị đã có một <span class=\"highlight\">chuyến đi vui vẻ dù biển hơi động</span>."
             ]
           },
           {
@@ -3430,10 +3430,10 @@ window.VSTEP_DATA = {
             ],
             "correct": "C",
             "en_transcript": [
-              "There'll also be rain in the North, which will quickly spread to the rest of the country. <span class=\"highlight\">Rain will be very heavy in some areas by late afternoon, especially in Western and Central England</span>, and there will be strong winds over most of mainland Britain."
+              "And now for tomorrow's weather. Partly cloudy in the morning for London and the South-East, but overcast by midday with rain in the afternoon. Temperatures will range from 11-19°C. There'll also be rain in the North, which will quickly spread to the rest of the country. <span class=\"highlight\">Rain will be very heavy in some areas by late afternoon, especially in Western and Central England</span>, and there will be strong winds over most of mainland Britain."
             ],
             "vi_transcript": [
-              "Ở miền Bắc cũng sẽ có mưa và sẽ nhanh chóng lan ra các khu vực còn lại của đất nước. <span class=\"highlight\">Mưa sẽ rất lớn ở một số khu vực vào cuối buổi chiều, đặc biệt là ở miền Tây và miền Trung nước Anh</span>, đồng thời sẽ có gió mạnh trên hầu hết lục địa nước Anh."
+              "Và bây giờ là thời tiết ngày mai. Nhiều mây vào buổi sáng ở London và vùng Đông Nam nhưng u ám vào giữa trưa và có mưa vào buổi chiều. Nhiệt độ sẽ dao động từ 11-19°C. Ở miền Bắc cũng sẽ có mưa và sẽ nhanh chóng lan ra các khu vực còn lại của đất nước. <span class=\"highlight\">Mưa sẽ rất lớn ở một số khu vực vào cuối buổi chiều, đặc biệt là ở miền Tây và miền Trung nước Anh</span>, đồng thời sẽ có gió mạnh trên hầu hết lục địa nước Anh."
             ]
           },
           {
@@ -3675,10 +3675,10 @@ window.VSTEP_DATA = {
             ],
             "correct": "C",
             "en_transcript": [
-              "Attention passengers on Flight BA123 to Paris. <span class=\"highlight\">The flight will now be leaving at 7:15 instead of 7:00</span> due to technical difficulties. We apologize for any inconvenience."
+              "Attention all passengers on flight KL162 from Spain to Ireland. This flight has been delayed due to bad weather. <span class=\"highlight\">The flight will now be leaving at 7:15 p.m. from gate 22A.</span> We apologize for any inconvenience."
             ],
             "vi_transcript": [
-              "Xin lưu ý hành khách trên chuyến bay BA123 đến Paris. <span class=\"highlight\">Chuyến bay sẽ khởi hành lúc 7 giờ 15 phút thay vì 7 giờ</span> do gặp trục trặc kỹ thuật. Chúng tôi xin lỗi vì bất cứ sự bất tiện nào."
+              "Tất cả hành khách trên chuyến bay KL162 từ Tây Ban Nha đến Ireland chú ý. Chuyến bay này đã bị trì hoãn do thời tiết xấu. <span class=\"highlight\">Chuyến bay bây giờ sẽ khởi hành lúc 7:15 tối từ cổng 22A.</span> Chúng tôi xin lỗi vì bất cứ sự bất tiện nào."
             ]
           }
         ]
