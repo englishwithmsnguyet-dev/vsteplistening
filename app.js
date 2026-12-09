@@ -895,12 +895,8 @@ class VstepApp {
         }
 
         if (code === 'CB220') {
-            // Lớp CB220: Mở toàn bộ PART 01 (tất cả dạng bài lý thuyết Dạng 01 - Dạng 06 và TỪ VỰNG PART 01), khóa 4 bài Luyện tập (Practice)
-            if (partNum === 'part1-vocab' || (partNum === 1 && id === 'vocab')) return true;
-            if (partNum === 1) {
-                if (!id) return true; // Cho phép xem giao diện Part 01
-                if (isTheory) return true; // Mở hết tất cả dạng bài lý thuyết (Dạng 01 - Dạng 06)
-            }
+            // Lớp CB220: Mở toàn bộ PART 01 (bao gồm tất cả dạng bài lý thuyết Dạng 01 - Dạng 06, 4 bài Practice và TỪ VỰNG PART 01)
+            if (partNum === 1 || partNum === 'part1-vocab') return true;
             return false;
         }
 
