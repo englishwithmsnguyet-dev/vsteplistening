@@ -110,6 +110,56 @@ class VstepApp {
         // Route initial hash or default to dashboard
         this.handleRouting();
         window.addEventListener('hashchange', () => this.handleRouting());
+        // Tự động đồng bộ ngược các bài Practice đã hoàn thành trước đây trong trình duyệt lên E-Learning Profile
+        setTimeout(() => this.syncLegacyProgressToCloud(), 2500);
+    }
+
+    syncLegacyProgressToCloud() {
+        try {
+            if (!window.VstepAccessTracker || typeof window.VstepAccessTracker.submitWork !== 'function') return;
+            const rawName = String(this.studentName || localStorage.getItem('vstep_student_name') || '').trim();
+            if (!rawName || /^gv\b|giáo viên|miss nguy[eệ]t|ptmn/i.test(rawName)) return;
+
+            const completed = (this.progress && this.progress.completedTests) || {};
+            const history = (this.progress && Array.isArray(this.progress.history)) ? this.progress.history : [];
+            const ids = Object.keys(completed).filter(k => /^p[123]_practice_\d+$/i.test(k));
+            if (!ids.length) return;
+
+            const syncKey = 'vstep_listening_cloud_backfill_v1';
+            let syncedMap = {};
+            try { syncedMap = JSON.parse(localStorage.getItem(syncKey) || '{}') || {}; } catch (_) { syncedMap = {}; }
+
+            const normStudent = rawName.toLowerCase().replace(/\s+/g, ' ');
+            let changed = false;
+            ids.forEach((id) => {
+                const m = id.match(/^p(\d)_practice_(\d+)$/i);
+                if (!m) return;
+                const partNum = Number(m[1]);
+                const pNumStr = String(Number(m[2])).padStart(2, '0');
+                const dedupeKey = `${normStudent}|${id.toLowerCase()}`;
+                if (syncedMap[dedupeKey]) return;
+
+                const topic = `PART 0${partNum} - PRACTICE ${pNumStr}`;
+                const histHit = history.find(h =>
+                    h && Number(h.part) === partNum && new RegExp(`practice\\s*0*${Number(m[2])}\\b`, 'i').test(String(h.title || ''))
+                );
+                const result = histHit
+                    ? `${String(histHit.score || '').replace(/\s+/g, '')}${histHit.percent != null ? ` (${histHit.percent}%)` : ''}`
+                    : `${completed[id]} câu đúng`;
+                const tsNote = histHit && histHit.timestamp ? ` (Lần làm: ${histHit.timestamp})` : '';
+                window.VstepAccessTracker.submitWork({
+                    skill: 'LISTENING',
+                    topic,
+                    result,
+                    workText: `${topic}: ${result}${tsNote} — Tự động đồng bộ từ lịch sử đã làm trên thiết bị.`
+                });
+                syncedMap[dedupeKey] = Date.now();
+                changed = true;
+            });
+            if (changed) {
+                try { localStorage.setItem(syncKey, JSON.stringify(syncedMap)); } catch (_) {}
+            }
+        } catch (_) {}
     }
 
     cacheElements() {
