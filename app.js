@@ -1433,6 +1433,12 @@ class VstepApp {
         
         if (!dataObj) return;
         this.activeSession.data = dataObj;
+
+        // Báo chính xác mã PART + PRACTICE cho E-Learning Profile để tự động khớp tiến độ bài tập
+        if (window.VstepAccessTracker && typeof window.VstepAccessTracker.setContent === 'function') {
+            const pLabel = isTheory ? 'PART 01 (Lý thuyết)' : `PART 0${partNum}`;
+            window.VstepAccessTracker.setContent(`${pLabel} - ${dataObj.title}`);
+        }
         
         // Setup Player Info
         this.elements.playerTitle.textContent = dataObj.title;
@@ -1964,6 +1970,25 @@ class VstepApp {
             this.elements.reportScore.textContent = `${correctCount} / ${totalQuestions} câu đúng`;
             this.elements.reportAccuracy.textContent = `${Math.round((correctCount / totalQuestions) * 100)}%`;
             this.elements.practiceReportCard.classList.remove('hidden');
+
+            // Gửi kết quả chi tiết (kèm mã PART + PRACTICE) lên Google Sheet / E-Learning Profile
+            if (window.VstepAccessTracker) {
+                const pct = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
+                if (typeof window.VstepAccessTracker.setContent === 'function') {
+                    window.VstepAccessTracker.setContent(sessionName);
+                }
+                if (typeof window.VstepAccessTracker.setResult === 'function') {
+                    window.VstepAccessTracker.setResult(`${sessionName}: ${correctCount}/${totalQuestions} (${pct}%)`);
+                }
+                if (typeof window.VstepAccessTracker.submitWork === 'function') {
+                    window.VstepAccessTracker.submitWork({
+                        skill: 'LISTENING',
+                        topic: sessionName,
+                        result: `${correctCount}/${totalQuestions} (${pct}%)`,
+                        workText: `${sessionName}: Đúng ${correctCount}/${totalQuestions} câu (${pct}%).`
+                    });
+                }
+            }
         }
         
         // Populate and show inline explanations
@@ -3703,6 +3728,16 @@ Danh sách bài đã làm:
 
         const resCard = document.getElementById('mock-result-card');
         if (resCard) {
+            if (window.VstepAccessTracker && typeof window.VstepAccessTracker.submitWork === 'function') {
+                const mTitle = (this.activeMock && this.activeMock.title) ? this.activeMock.title : 'LISTENING MOCK TEST';
+                const pct = totalQ > 0 ? Math.round((score / totalQ) * 100) : 0;
+                window.VstepAccessTracker.submitWork({
+                    skill: 'LISTENING',
+                    topic: mTitle,
+                    result: `${vstepScore}/10 (${score}/${totalQ} • ${pct}%)`,
+                    workText: `${mTitle}: Điểm ${vstepScore}/10 (${band}) | Part 1: ${partScores[1]}/${partTotals[1]}, Part 2: ${partScores[2]}/${partTotals[2]}, Part 3: ${partScores[3]}/${partTotals[3]}.`
+                });
+            }
             resCard.classList.remove('hidden');
             resCard.innerHTML = `
                 <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; margin-bottom: 20px;">
