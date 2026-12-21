@@ -147,8 +147,10 @@ class VstepApp {
                     ? `${String(histHit.score || '').replace(/\s+/g, '')}${histHit.percent != null ? ` (${histHit.percent}%)` : ''}`
                     : `${completed[id]} câu đúng`;
                 const tsNote = histHit && histHit.timestamp ? ` (Lần làm: ${histHit.timestamp})` : '';
+                const stSlug = normStudent.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').slice(0, 32);
                 window.VstepAccessTracker.submitWork({
-                    skill: 'LISTENING',
+                    submissionId: `ls_${stSlug}_p${partNum}_${pNumStr}`,
+                    skillType: 'LISTENING',
                     topic,
                     result,
                     workText: `${topic}: ${result}${tsNote} — Tự động đồng bộ từ lịch sử đã làm trên thiết bị.`
@@ -2031,8 +2033,14 @@ class VstepApp {
                     window.VstepAccessTracker.setResult(`${sessionName}: ${correctCount}/${totalQuestions} (${pct}%)`);
                 }
                 if (typeof window.VstepAccessTracker.submitWork === 'function') {
+                    const stSlug = String(this.studentName || localStorage.getItem('vstep_student_name') || 'hv').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').slice(0, 32);
+                    const pMatch = String(sessionName || '').match(/practice\s*0*(\d+)/i);
+                    const detId = (dataObj && dataObj.part && pMatch)
+                        ? `ls_${stSlug}_p${dataObj.part}_${String(Number(pMatch[1])).padStart(2, '0')}`
+                        : `ls_${stSlug}_${String(sessionName || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 28)}`;
                     window.VstepAccessTracker.submitWork({
-                        skill: 'LISTENING',
+                        submissionId: detId,
+                        skillType: 'LISTENING',
                         topic: sessionName,
                         result: `${correctCount}/${totalQuestions} (${pct}%)`,
                         workText: `${sessionName}: Đúng ${correctCount}/${totalQuestions} câu (${pct}%).`
