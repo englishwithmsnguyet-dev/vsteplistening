@@ -946,15 +946,8 @@ class VstepApp {
         }
 
         if (code === 'CB220') {
-            // Lớp CB220: Mở toàn bộ PART 01 và mở PART 02 đến hết PRACTICE 04 (bao gồm Lý thuyết & Từ vựng Part 02)
-            if (partNum === 1 || partNum === 'part1-vocab') return true;
-            if (partNum === 2) {
-                if (!id) return true; // Mở khóa giao diện Part 02 (Lý thuyết & Từ vựng Part 02)
-                if (!isTheory && id.startsWith('p2_practice_')) {
-                    const pNum = parseInt(id.replace('p2_practice_', ''), 10);
-                    if (pNum <= 4) return true; // Chỉ mở tới PRACTICE 04 của PART 02
-                }
-            }
+            // Lớp CB220: Mở toàn bộ PART 01 và toàn bộ PART 02 (bao gồm Lý thuyết, Từ vựng & tất cả 8 bài Practice Part 02)
+            if (partNum === 1 || partNum === 'part1-vocab' || partNum === 2) return true;
             return false;
         }
 
