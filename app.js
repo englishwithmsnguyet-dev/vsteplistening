@@ -83,6 +83,9 @@ class VstepApp {
     async init() {
         // Clear any legacy permanent unlock state from localStorage
         localStorage.removeItem('vstep_unlocked');
+        this.remoteUnlockCfg = null;
+        this.remoteUnlockClass = '';
+        this.loadCachedRemoteUnlock();
 
         this.cacheElements();
         this.setupEventListeners();
@@ -111,6 +114,56 @@ class VstepApp {
         window.addEventListener('hashchange', () => this.handleRouting());
         // Tự động đồng bộ ngược các bài Practice đã hoàn thành trước đây trong trình duyệt lên E-Learning Profile
         setTimeout(() => this.syncLegacyProgressToCloud(), 2500);
+        // Tự động tải cấu hình mở từng bài do Miss Nguyệt bật trên E-Learning Profile
+        this.refreshRemoteUnlockConfig();
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') this.refreshRemoteUnlockConfig();
+        });
+    }
+
+    loadCachedRemoteUnlock() {
+        try {
+            const raw = JSON.parse(localStorage.getItem('vstep_remote_unlock_vsteplistening_v1') || 'null');
+            if (raw && raw.classCode && raw.cfg && typeof raw.cfg === 'object') {
+                this.remoteUnlockClass = String(raw.classCode).toUpperCase().trim();
+                this.remoteUnlockCfg = raw.cfg;
+            }
+        } catch (_) {}
+    }
+
+    async refreshRemoteUnlockConfig() {
+        if (this._unlockFetchInFlight) return;
+        let sso = null;
+        try { sso = JSON.parse(localStorage.getItem('vstep_elearning_sso_v1') || 'null'); } catch (_) {}
+        if (!sso || sso.isTeacher || sso.isDemo || !sso.classCode || !sso.classPassword || !sso.studentName || !sso.email) return;
+        const apiUrl = 'https://script.google.com/macros/s/AKfycbyV8efK2p2EuHl24OVW3njDJfAl12OOsArvvxgXVX0du1aM1_EbmtkUrkac9d9uZLmL/exec';
+        this._unlockFetchInFlight = true;
+        try {
+            const url = `${apiUrl}?action=student_profile&classCode=${encodeURIComponent(sso.classCode)}&classPassword=${encodeURIComponent(sso.classPassword)}&studentName=${encodeURIComponent(sso.studentName)}&email=${encodeURIComponent(sso.email)}&_t=${Date.now()}`;
+            const resp = await fetch(url, { cache: 'no-store' });
+            const res = await resp.json();
+            if (res && res.ok && Array.isArray(res.assignments)) {
+                const rec = res.assignments.find(a => a && a.siteId === '__UNLOCK_CFG__' && a.siteName === 'vsteplistening');
+                if (rec && rec.instructions) {
+                    const nextCfg = JSON.parse(rec.instructions);
+                    const cls = String(sso.classCode).toUpperCase().trim();
+                    const prevJson = JSON.stringify(this.remoteUnlockCfg || {});
+                    this.remoteUnlockClass = cls;
+                    this.remoteUnlockCfg = nextCfg;
+                    try {
+                        localStorage.setItem('vstep_remote_unlock_vsteplistening_v1', JSON.stringify({ classCode: cls, cfg: nextCfg, updatedAt: Date.now() }));
+                    } catch (_) {}
+                    if (prevJson !== JSON.stringify(nextCfg)) {
+                        this.applyLocks();
+                        this.renderLists();
+                    }
+                }
+            }
+        } catch (_) {
+            // Lỗi mạng tạm thời -> giữ cache cũ / quy tắc mặc định
+        } finally {
+            this._unlockFetchInFlight = false;
+        }
     }
 
     syncLegacyProgressToCloud() {
@@ -928,6 +981,32 @@ class VstepApp {
         }
         
         if (!code && !studentName) return false;
+
+        // Ưu tiên cấu hình "Mở từng bài" Miss Nguyệt bấm trực tiếp trên E-Learning Profile (nếu có cho lớp này)
+        const activeCls = String(code || '').toUpperCase().trim();
+        if (this.remoteUnlockCfg && activeCls && this.remoteUnlockClass === activeCls) {
+            const rc = this.remoteUnlockCfg;
+            const inArr = (arr, idStr, prefix) => {
+                if (!Array.isArray(arr)) return false;
+                const num = parseInt(String(idStr || '').replace(prefix, ''), 10);
+                return !isNaN(num) && arr.map(Number).includes(num);
+            };
+            if (partNum === 'mocktest') return !!rc.mock;
+            if (partNum === 'part1-vocab') return !!rc.p1v;
+            if (partNum === 1) {
+                if (!id) return !!(rc.p1t || (Array.isArray(rc.p1) && rc.p1.length));
+                return isTheory ? !!rc.p1t : inArr(rc.p1, id, 'p1_practice_');
+            }
+            if (partNum === 2) {
+                if (!id) return !!(rc.p2t || (Array.isArray(rc.p2) && rc.p2.length));
+                return isTheory ? !!rc.p2t : inArr(rc.p2, id, 'p2_practice_');
+            }
+            if (partNum === 3) {
+                if (!id) return !!(rc.p3t || (Array.isArray(rc.p3) && rc.p3.length));
+                return isTheory ? !!rc.p3t : inArr(rc.p3, id, 'p3_practice_');
+            }
+            return false;
+        }
 
         const masterCodes = ['CB206', 'CB210', 'CB211', 'CB213', 'MISSNGUYET2026', 'GV'];
         if (masterCodes.includes(code)) return true;
