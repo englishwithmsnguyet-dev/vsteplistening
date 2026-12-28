@@ -2389,7 +2389,18 @@ class VstepApp {
                 
                 if (item.vocabulary) vocabList = item.vocabulary;
             } else {
-                if (item.en_transcript) enHtml = item.en_transcript.map(line => `<p style="margin-bottom:10px;">${this.cleanTranscriptLine(line, qNum, true)}</p>`).join('');
+                const tsEntry = (!this.activeSession.isTheory && dataObj.id === 'p1_practice_01' && window.VSTEP_DICTATION_TIMESTAMPS)
+                    ? window.VSTEP_DICTATION_TIMESTAMPS[`dt_${dataObj.id}`]
+                    : null;
+                const qSents = (tsEntry && Array.isArray(tsEntry.sentences))
+                    ? tsEntry.sentences.filter(s => s.subIdx === index)
+                    : [];
+
+                if (qSents.length > 0 && item.en_transcript) {
+                    enHtml = this.buildClickableTranscriptHtml(item.en_transcript, qSents, dataObj.audio);
+                } else if (item.en_transcript) {
+                    enHtml = item.en_transcript.map(line => `<p style="margin-bottom:10px;">${this.cleanTranscriptLine(line, qNum, true)}</p>`).join('');
+                }
                 if (item.vi_transcript) viHtml = item.vi_transcript.map(line => `<p style="margin-bottom:10px; font-style:italic;">${this.cleanTranscriptLine(line, qNum, true)}</p>`).join('');
                 if (item.vocabulary) vocabList = item.vocabulary;
             }
@@ -2399,7 +2410,10 @@ class VstepApp {
             const vocabContainer = document.getElementById(`inline-vocab-${qNum}`);
             const panel = document.getElementById(`inline-explanation-${qNum}`);
             
-            if (enContainer) enContainer.innerHTML = enHtml;
+            if (enContainer) {
+                enContainer.innerHTML = enHtml;
+                this.bindClickableTranscriptSentences(enContainer);
+            }
             if (viContainer) viContainer.innerHTML = viHtml;
             
             if (vocabContainer) {
@@ -2414,6 +2428,157 @@ class VstepApp {
             if (panel) {
                 panel.classList.remove('collapsed');
             }
+        });
+
+        // Pre-decode audio once so clicking any transcript sentence plays immediately
+        if (!this.activeSession.isTheory && dataObj.id === 'p1_practice_01' && dataObj.audio && this.dictation) {
+            this.dictation.getDecodedAudioBuffer(dataObj.audio);
+        }
+    }
+
+    /* --- CLICKABLE TRANSCRIPT SENTENCE AUDIO (REUSES DICTATION WAV SLICER) --- */
+    buildClickableTranscriptHtml(enLines, timedSentences, audioUrl) {
+        const escapeHtml = (str) => String(str || '')
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+        // Flatten HTML into character stream with highlight flag so <span class="highlight"> never breaks
+        const joined = enLines.join(' ');
+        const chars = [];
+        let inHl = false;
+        let i = 0;
+        while (i < joined.length) {
+            if (joined[i] === '<') {
+                const closeIdx = joined.indexOf('>', i);
+                if (closeIdx !== -1) {
+                    const tag = joined.slice(i, closeIdx + 1);
+                    if (/^<span[^>]*class=["'][^"']*highlight/i.test(tag)) inHl = true;
+                    else if (/^<\/span>/i.test(tag)) inHl = false;
+                    i = closeIdx + 1;
+                    continue;
+                }
+            }
+            chars.push({ ch: joined[i], hl: inHl });
+            i++;
+        }
+
+        const normChar = (c) => c.replace(/[\u2018\u2019]/g, "'").toLowerCase();
+        const renderSlice = (fromIdx, toIdx) => {
+            let out = '';
+            let openHl = false;
+            for (let k = fromIdx; k < toIdx; k++) {
+                if (chars[k].hl && !openHl) { out += '<span class="highlight">'; openHl = true; }
+                else if (!chars[k].hl && openHl) { out += '</span>'; openHl = false; }
+                out += escapeHtml(chars[k].ch);
+            }
+            if (openHl) out += '</span>';
+            return out.trim();
+        };
+
+        let cursor = 0;
+        const spans = [];
+        const safeAudio = escapeHtml(audioUrl);
+
+        timedSentences.forEach((sent) => {
+            while (cursor < chars.length && /\s/.test(chars[cursor].ch)) cursor++;
+            const startIdx = cursor;
+            const target = (sent.text || '').replace(/\s+/g, ' ').trim();
+            // Match each non-whitespace char of target against chars stream
+            let endIdx = startIdx;
+            for (let t = 0; t < target.length; t++) {
+                if (/\s/.test(target[t])) continue;
+                const want = normChar(target[t]);
+                let found = -1;
+                for (let look = endIdx; look < Math.min(chars.length, endIdx + 12); look++) {
+                    if (normChar(chars[look].ch) === want) { found = look; break; }
+                }
+                if (found !== -1) endIdx = found + 1;
+            }
+            // Include any immediately attached trailing punctuation/quote
+            while (endIdx < chars.length && /[.!?"'\u2019\u201d)]/.test(chars[endIdx].ch)) endIdx++;
+
+            const innerHtml = endIdx > startIdx ? renderSlice(startIdx, endIdx) : escapeHtml(sent.text);
+            spans.push(
+                `<span class="transcript-sentence" role="button" tabindex="0" data-audio="${safeAudio}" data-start="${sent.start}" data-end="${sent.end}" title="Nhấn để nghe câu này (${sent.start.toFixed(2)}s - ${sent.end.toFixed(2)}s)"><i class="fa-solid fa-volume-high transcript-sent-icon" aria-hidden="true"></i>${innerHtml}</span>`
+            );
+            cursor = Math.max(cursor, endIdx);
+        });
+
+        const tip = `<div class="transcript-audio-tip"><i class="fa-solid fa-headphones"></i> Nhấn vào câu bất kỳ để nghe đúng câu đó</div>`;
+        return `${tip}<p style="margin-bottom:10px;">${spans.join(' ')}</p>`;
+    }
+
+    bindClickableTranscriptSentences(container) {
+        container.querySelectorAll('.transcript-sentence').forEach((el) => {
+            const trigger = () => {
+                const audioUrl = el.getAttribute('data-audio');
+                const start = parseFloat(el.getAttribute('data-start'));
+                const end = parseFloat(el.getAttribute('data-end'));
+                this.playTranscriptSlice(audioUrl, start, end, el);
+            };
+            el.addEventListener('click', trigger);
+            el.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    trigger();
+                }
+            });
+        });
+    }
+
+    stopTranscriptSlice() {
+        if (this.transcriptClipAudio) {
+            this.transcriptClipAudio.pause();
+        }
+        if (this.activeTranscriptEl) {
+            this.activeTranscriptEl.classList.remove('playing');
+            this.activeTranscriptEl = null;
+        }
+        if (this.transcriptClipBlobUrl) {
+            try { URL.revokeObjectURL(this.transcriptClipBlobUrl); } catch (e) {}
+            this.transcriptClipBlobUrl = null;
+        }
+        this.transcriptClipKey = null;
+    }
+
+    playTranscriptSlice(audioUrl, startSec, endSec, el) {
+        const key = `${audioUrl}:${startSec}:${endSec}`;
+        // Clicking the currently playing sentence toggles it off
+        if (this.transcriptClipKey === key && this.transcriptClipAudio && !this.transcriptClipAudio.paused) {
+            this.stopTranscriptSlice();
+            return;
+        }
+
+        this.pauseAudio();
+        this.stopTranscriptSlice();
+        if (this.dictation) this.dictation.stopAudio();
+
+        if (!this.transcriptClipAudio) {
+            this.transcriptClipAudio = new Audio();
+            this.transcriptClipAudio.preload = 'auto';
+            this.transcriptClipAudio.addEventListener('ended', () => {
+                if (this.activeTranscriptEl) {
+                    this.activeTranscriptEl.classList.remove('playing');
+                    this.activeTranscriptEl = null;
+                }
+            });
+        }
+
+        this.transcriptClipKey = key;
+        this.activeTranscriptEl = el;
+        if (el) el.classList.add('playing');
+
+        if (!this.dictation) return;
+        this.dictation.getDecodedAudioBuffer(audioUrl).then((audioBuf) => {
+            if (this.transcriptClipKey !== key || !audioBuf) return;
+            const blobUrl = this.dictation.sliceAudioBufferToWavBlobUrl(audioBuf, startSec, endSec);
+            this.transcriptClipBlobUrl = blobUrl;
+            this.transcriptClipAudio.src = blobUrl;
+            this.transcriptClipAudio.playbackRate = (this.elements.audio && this.elements.audio.playbackRate) || 1.0;
+            this.transcriptClipAudio.currentTime = 0;
+            this.transcriptClipAudio.play().catch((err) => {
+                console.error('Transcript sentence play error:', err);
+                this.stopTranscriptSlice();
+            });
         });
     }
 
@@ -2451,6 +2616,7 @@ class VstepApp {
     }
 
     playAudio() {
+        this.stopTranscriptSlice();
         this.elements.audio.play();
         this.setAudioState(true);
     }
@@ -2461,6 +2627,7 @@ class VstepApp {
     }
 
     stopAudio() {
+        this.stopTranscriptSlice();
         this.elements.audio.pause();
         this.elements.audio.currentTime = 0;
         this.setAudioState(false);

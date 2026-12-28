@@ -1503,6 +1503,55 @@ h1, h2, h3, h4, h5, h6 {
     box-decoration-break: clone;
 }
 
+/* Clickable sentence-by-sentence transcript audio */
+.transcript-audio-tip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--color-primary);
+    background: var(--color-primary-light);
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+}
+
+.transcript-sentence {
+    cursor: pointer;
+    border-radius: 6px;
+    padding: 2px 4px;
+    transition: background-color 0.16s ease, color 0.16s ease;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+}
+
+.transcript-sentence:hover {
+    background-color: var(--color-primary-light);
+}
+
+.transcript-sentence.playing {
+    background-color: rgba(14, 165, 233, 0.22);
+    box-shadow: inset 0 -2px 0 var(--color-secondary);
+}
+
+.transcript-sent-icon {
+    font-size: 0.72rem;
+    color: var(--color-primary);
+    margin-right: 5px;
+    opacity: 0.55;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+}
+
+.transcript-sentence:hover .transcript-sent-icon,
+.transcript-sentence.playing .transcript-sent-icon {
+    opacity: 1;
+}
+
+.transcript-sentence.playing .transcript-sent-icon {
+    color: var(--color-secondary);
+}
+
 /* Vocabulary tab layout */
 .vocab-cards {
     display: flex;
