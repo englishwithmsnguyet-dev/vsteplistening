@@ -42,6 +42,7 @@ class DictationManager {
         // In-browser PCM WAV slicer (eliminates VBR MP3 seek drift completely!)
         this.audioCtx = null;
         this.decodedAudioCache = new Map(); // audioUrl -> Promise<AudioBuffer | null>
+        this.decodedBuffers = new Map();    // audioUrl -> resolved AudioBuffer (sync fast-path)
         this.clipAudio = null;
         this.currentClipKey = null;
         this.currentClipBlobUrl = null;
@@ -1763,6 +1764,7 @@ class DictationManager {
                 }
                 // decodeAudioData works even if AudioContext is suspended
                 const decoded = await this.audioCtx.decodeAudioData(arrBuf.slice(0));
+                if (decoded) this.decodedBuffers.set(audioUrl, decoded);
                 return decoded;
             } catch (err) {
                 console.warn('WebAudio slice fallback to HTML5 audio:', err);

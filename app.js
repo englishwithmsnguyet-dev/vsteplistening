@@ -2526,16 +2526,25 @@ class VstepApp {
     }
 
     stopTranscriptSlice() {
+        if (this.transcriptRafId !== null && this.transcriptRafId !== undefined) {
+            cancelAnimationFrame(this.transcriptRafId);
+            this.transcriptRafId = null;
+        }
+        if (this.transcriptBufferSource) {
+            try { this.transcriptBufferSource.onended = null; this.transcriptBufferSource.stop(); } catch (e) {}
+            this.transcriptBufferSource = null;
+        }
         if (this.transcriptClipAudio) {
             this.transcriptClipAudio.pause();
+        }
+        if (this.transcriptFallbackActive && this.elements.audio) {
+            this.transcriptFallbackActive = false;
+            this.elements.audio.pause();
+            this.setAudioState(false);
         }
         if (this.activeTranscriptEl) {
             this.activeTranscriptEl.classList.remove('playing');
             this.activeTranscriptEl = null;
-        }
-        if (this.transcriptClipBlobUrl) {
-            try { URL.revokeObjectURL(this.transcriptClipBlobUrl); } catch (e) {}
-            this.transcriptClipBlobUrl = null;
         }
         this.transcriptClipKey = null;
     }
@@ -2543,7 +2552,7 @@ class VstepApp {
     playTranscriptSlice(audioUrl, startSec, endSec, el) {
         const key = `${audioUrl}:${startSec}:${endSec}`;
         // Clicking the currently playing sentence toggles it off
-        if (this.transcriptClipKey === key && this.transcriptClipAudio && !this.transcriptClipAudio.paused) {
+        if (this.transcriptClipKey === key && (this.transcriptBufferSource || this.transcriptFallbackActive)) {
             this.stopTranscriptSlice();
             return;
         }
@@ -2552,34 +2561,82 @@ class VstepApp {
         this.stopTranscriptSlice();
         if (this.dictation) this.dictation.stopAudio();
 
-        if (!this.transcriptClipAudio) {
-            this.transcriptClipAudio = new Audio();
-            this.transcriptClipAudio.preload = 'auto';
-            this.transcriptClipAudio.addEventListener('ended', () => {
-                if (this.activeTranscriptEl) {
-                    this.activeTranscriptEl.classList.remove('playing');
-                    this.activeTranscriptEl = null;
-                }
-            });
-        }
-
         this.transcriptClipKey = key;
         this.activeTranscriptEl = el;
         if (el) el.classList.add('playing');
 
-        if (!this.dictation) return;
-        this.dictation.getDecodedAudioBuffer(audioUrl).then((audioBuf) => {
-            if (this.transcriptClipKey !== key || !audioBuf) return;
-            const blobUrl = this.dictation.sliceAudioBufferToWavBlobUrl(audioBuf, startSec, endSec);
-            this.transcriptClipBlobUrl = blobUrl;
-            this.transcriptClipAudio.src = blobUrl;
-            this.transcriptClipAudio.playbackRate = (this.elements.audio && this.elements.audio.playbackRate) || 1.0;
-            this.transcriptClipAudio.currentTime = 0;
-            this.transcriptClipAudio.play().catch((err) => {
-                console.error('Transcript sentence play error:', err);
-                this.stopTranscriptSlice();
-            });
-        });
+        // Fast-path 1: sample-accurate Web Audio AudioBufferSourceNode (0ms latency, zero VBR drift, Safari/iOS safe)
+        const audioBuf = this.dictation && this.dictation.decodedBuffers && this.dictation.decodedBuffers.get(audioUrl);
+        const ctx = this.dictation && this.dictation.audioCtx;
+        if (audioBuf && ctx) {
+            try {
+                if (ctx.state === 'suspended') ctx.resume();
+                const src = ctx.createBufferSource();
+                src.buffer = audioBuf;
+                src.playbackRate.value = (this.elements.audio && this.elements.audio.playbackRate) || 1.0;
+                src.connect(ctx.destination);
+                src.onended = () => {
+                    if (this.transcriptBufferSource === src) {
+                        this.stopTranscriptSlice();
+                    }
+                };
+                this.transcriptBufferSource = src;
+                const dur = Math.max(0.05, endSec - startSec);
+                src.start(0, Math.max(0, startSec), dur);
+                return;
+            } catch (err) {
+                console.warn('AudioBufferSourceNode failed, falling back to <audio>:', err);
+                this.transcriptBufferSource = null;
+            }
+        }
+
+        // Fast-path 2: immediate HTML5 <audio> slice (works on first click while Web Audio is still decoding!)
+        // Also kick off background Web Audio decode so subsequent clicks are sample-exact
+        if (this.dictation) this.dictation.getDecodedAudioBuffer(audioUrl);
+
+        const a = this.elements.audio;
+        if (!a) {
+            this.stopTranscriptSlice();
+            return;
+        }
+        // Ensure source is loaded
+        if (!a.src || !a.getAttribute('src')) {
+            a.src = audioUrl;
+        }
+        this.transcriptFallbackActive = true;
+        const startAndMonitor = () => {
+            if (this.transcriptClipKey !== key) return;
+            try {
+                a.currentTime = Math.max(0, startSec);
+            } catch (e) {}
+            const playPromise = a.play();
+            if (playPromise && typeof playPromise.catch === 'function') {
+                playPromise.catch((err) => {
+                    console.error('Transcript fallback play error:', err);
+                    if (this.transcriptClipKey === key) this.stopTranscriptSlice();
+                });
+            }
+            const tick = () => {
+                if (this.transcriptClipKey !== key || !this.transcriptFallbackActive) return;
+                if (a.currentTime >= endSec) {
+                    this.stopTranscriptSlice();
+                    return;
+                }
+                if (a.ended || (a.paused && a.currentTime > startSec + 0.2)) {
+                    this.stopTranscriptSlice();
+                    return;
+                }
+                this.transcriptRafId = requestAnimationFrame(tick);
+            };
+            this.transcriptRafId = requestAnimationFrame(tick);
+        };
+
+        if (a.readyState >= 1) {
+            startAndMonitor();
+        } else {
+            a.addEventListener('loadedmetadata', startAndMonitor, { once: true });
+            a.load();
+        }
     }
 
     exitPractice() {
