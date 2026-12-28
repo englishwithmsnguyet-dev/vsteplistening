@@ -2389,15 +2389,20 @@ class VstepApp {
                 
                 if (item.vocabulary) vocabList = item.vocabulary;
             } else {
-                const tsEntry = (!this.activeSession.isTheory && dataObj.id === 'p1_practice_01' && window.VSTEP_DICTATION_TIMESTAMPS)
-                    ? window.VSTEP_DICTATION_TIMESTAMPS[`dt_${dataObj.id}`]
-                    : null;
+                // Enable click-to-play sentence audio for all Part 01 Examples (per-item audio) and Practices (shared audio)
+                const tsMap = window.VSTEP_DICTATION_TIMESTAMPS || {};
+                const tsKey = this.activeSession.isTheory ? `dt_${item.id}` : `dt_${dataObj.id}`;
+                const tsEntry = (this.activeSession.part === 1 && tsMap[tsKey]) ? tsMap[tsKey] : null;
                 const qSents = (tsEntry && Array.isArray(tsEntry.sentences))
-                    ? tsEntry.sentences.filter(s => s.subIdx === index)
+                    ? (this.activeSession.isTheory ? tsEntry.sentences : tsEntry.sentences.filter(s => s.subIdx === index))
                     : [];
+                const targetAudio = this.activeSession.isTheory ? item.audio : dataObj.audio;
 
-                if (qSents.length > 0 && item.en_transcript) {
-                    enHtml = this.buildClickableTranscriptHtml(item.en_transcript, qSents, dataObj.audio);
+                if (qSents.length > 0 && targetAudio && item.en_transcript) {
+                    enHtml = this.buildClickableTranscriptHtml(item.en_transcript, qSents, targetAudio);
+                    if (this.activeSession.isTheory && this.dictation) {
+                        this.dictation.getDecodedAudioBuffer(targetAudio);
+                    }
                 } else if (item.en_transcript) {
                     enHtml = item.en_transcript.map(line => `<p style="margin-bottom:10px;">${this.cleanTranscriptLine(line, qNum, true)}</p>`).join('');
                 }
@@ -2430,8 +2435,8 @@ class VstepApp {
             }
         });
 
-        // Pre-decode audio once so clicking any transcript sentence plays immediately
-        if (!this.activeSession.isTheory && dataObj.id === 'p1_practice_01' && dataObj.audio && this.dictation) {
+        // Pre-decode shared Practice audio once so clicking any transcript sentence plays immediately
+        if (!this.activeSession.isTheory && this.activeSession.part === 1 && dataObj.audio && this.dictation) {
             this.dictation.getDecodedAudioBuffer(dataObj.audio);
         }
     }
@@ -2537,11 +2542,14 @@ class VstepApp {
         if (this.transcriptClipAudio) {
             this.transcriptClipAudio.pause();
         }
-        if (this.transcriptFallbackActive && this.elements.audio) {
-            this.transcriptFallbackActive = false;
-            this.elements.audio.pause();
-            this.setAudioState(false);
+        if (this.transcriptFallbackAudio) {
+            this.transcriptFallbackAudio.pause();
+            if (this.transcriptFallbackAudio === this.elements.audio) {
+                this.setAudioState(false);
+            }
+            this.transcriptFallbackAudio = null;
         }
+        this.transcriptFallbackActive = false;
         if (this.activeTranscriptEl) {
             this.activeTranscriptEl.classList.remove('playing');
             this.activeTranscriptEl = null;
@@ -2560,6 +2568,10 @@ class VstepApp {
         this.pauseAudio();
         this.stopTranscriptSlice();
         if (this.dictation) this.dictation.stopAudio();
+        // Pause any mini example audio players and pick matching playback element for fallback
+        document.querySelectorAll('.mini-native-audio').forEach((ma) => {
+            if (!ma.paused) ma.pause();
+        });
 
         this.transcriptClipKey = key;
         this.activeTranscriptEl = el;
@@ -2594,15 +2606,19 @@ class VstepApp {
         // Also kick off background Web Audio decode so subsequent clicks are sample-exact
         if (this.dictation) this.dictation.getDecodedAudioBuffer(audioUrl);
 
-        const a = this.elements.audio;
+        const miniEl = this.activeSession && this.activeSession.isTheory
+            ? Array.from(document.querySelectorAll('.mini-native-audio')).find(ma => ma.getAttribute('src') === audioUrl)
+            : null;
+        const a = miniEl || this.elements.audio;
         if (!a) {
             this.stopTranscriptSlice();
             return;
         }
         // Ensure source is loaded
-        if (!a.src || !a.getAttribute('src')) {
+        if (!miniEl && (!a.src || !a.getAttribute('src'))) {
             a.src = audioUrl;
         }
+        this.transcriptFallbackAudio = a;
         this.transcriptFallbackActive = true;
         const startAndMonitor = () => {
             if (this.transcriptClipKey !== key) return;
