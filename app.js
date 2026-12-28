@@ -2135,7 +2135,12 @@ class VstepApp {
         if (isRootTranscript) {
             const listContainer = this.elements.questionsList;
             
-            let fullEnHtml = dataObj.en_transcript ? dataObj.en_transcript.map(line => `<p style="margin-bottom:10px;">${this.cleanTranscriptLine(line)}</p>`).join('') : '<p>Chưa có dữ liệu lời thoại gốc.</p>';
+            const tsEntry = (window.VSTEP_DICTATION_TIMESTAMPS || {})[`dt_${dataObj.id}`];
+            const fullSents = (tsEntry && Array.isArray(tsEntry.sentences)) ? tsEntry.sentences : [];
+            const cleanedFullEn = dataObj.en_transcript ? dataObj.en_transcript.map(line => this.cleanTranscriptLine(line)) : [];
+            let fullEnHtml = (fullSents.length > 0 && dataObj.audio && cleanedFullEn.length > 0)
+                ? this.buildClickableTranscriptLinesHtml(cleanedFullEn, fullSents, dataObj.audio, true)
+                : (cleanedFullEn.length > 0 ? cleanedFullEn.map(line => `<p style="margin-bottom:10px;">${line}</p>`).join('') : '<p>Chưa có dữ liệu lời thoại gốc.</p>');
             let fullViHtml = dataObj.vi_transcript ? dataObj.vi_transcript.map(line => `<p style="margin-bottom:10px; font-style:italic;">${this.cleanTranscriptLine(line)}</p>`).join('') : '<p>Chưa có dữ liệu lời thoại dịch.</p>';
             
             // Collect all unique vocabularies from questions in this practice test
@@ -2213,6 +2218,10 @@ class VstepApp {
                 ${fullVocabHtml}
             `;
             listContainer.appendChild(fullTranscriptCard);
+            this.bindClickableTranscriptSentences(fullTranscriptCard);
+            if (fullSents.length > 0 && dataObj.audio && this.dictation) {
+                this.dictation.getDecodedAudioBuffer(dataObj.audio);
+            }
         }
 
         this.updateStats();
@@ -2378,7 +2387,12 @@ class VstepApp {
                 if (enLines.length === 0) {
                     enHtml = '<p class="text-secondary" style="font-size: 0.9rem; font-style: italic;">Không có trích đoạn cụ thể cho câu hỏi này. Vui lòng xem ở phần <b>FULL TRANSCRIPT</b> cuối bài.</p>';
                 } else {
-                    enHtml = enLines.map(line => `<p style="margin-bottom:10px;">${this.cleanTranscriptLine(line, qNum, true)}</p>`).join('');
+                    const tsEntry = (window.VSTEP_DICTATION_TIMESTAMPS || {})[`dt_${dataObj.id}`];
+                    const rootSents = (tsEntry && Array.isArray(tsEntry.sentences)) ? tsEntry.sentences : [];
+                    const cleanedSnippets = enLines.map(line => this.cleanTranscriptLine(line, qNum, true));
+                    enHtml = (rootSents.length > 0 && dataObj.audio)
+                        ? this.buildClickableSnippetLinesHtml(cleanedSnippets, rootSents, dataObj.audio)
+                        : cleanedSnippets.map(line => `<p style="margin-bottom:10px;">${line}</p>`).join('');
                 }
                 
                 if (viLines.length === 0) {
@@ -2466,7 +2480,7 @@ class VstepApp {
             i++;
         }
 
-        const normChar = (c) => c.replace(/[\u2018\u2019]/g, "'").toLowerCase();
+        const normChar = (c) => c.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').toLowerCase();
         const renderSlice = (fromIdx, toIdx) => {
             let out = '';
             let openHl = false;
@@ -2510,6 +2524,166 @@ class VstepApp {
 
         const tip = `<div class="transcript-audio-tip"><i class="fa-solid fa-headphones"></i> Nhấn vào câu bất kỳ để nghe đúng câu đó</div>`;
         return `${tip}<p style="margin-bottom:10px;">${spans.join(' ')}</p>`;
+    }
+
+    // Parse a cleanTranscriptLine() HTML string into chars with inline highlight/strong state
+    parseTranscriptLineChars(htmlLine) {
+        const chars = [];
+        let hl = false, strong = false, i = 0;
+        while (i < htmlLine.length) {
+            if (htmlLine[i] === '<') {
+                const closeIdx = htmlLine.indexOf('>', i);
+                if (closeIdx !== -1) {
+                    const tag = htmlLine.slice(i, closeIdx + 1);
+                    if (/^<span[^>]*class=["'][^"']*highlight/i.test(tag)) hl = true;
+                    else if (/^<\/span>/i.test(tag)) hl = false;
+                    else if (/^<strong\b/i.test(tag)) strong = true;
+                    else if (/^<\/strong>/i.test(tag)) strong = false;
+                    i = closeIdx + 1;
+                    continue;
+                }
+            }
+            if (htmlLine[i] === '&') {
+                const semi = htmlLine.indexOf(';', i);
+                if (semi !== -1 && semi - i <= 6) {
+                    const ent = htmlLine.slice(i, semi + 1);
+                    const dec = ent === '&amp;' ? '&' : ent === '&lt;' ? '<' : ent === '&gt;' ? '>' : ent === '&quot;' ? '"' : ent === '&#39;' ? "'" : ent;
+                    chars.push({ ch: dec, hl, strong });
+                    i = semi + 1;
+                    continue;
+                }
+            }
+            chars.push({ ch: htmlLine[i], hl, strong });
+            i++;
+        }
+        return chars;
+    }
+
+    renderTranscriptCharSlice(chars, fromIdx, toIdx) {
+        const esc = (str) => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        let out = '', openHl = false, openStrong = false;
+        for (let k = fromIdx; k < toIdx; k++) {
+            const c = chars[k];
+            if (c.hl !== openHl) {
+                if (openStrong) { out += '</strong>'; openStrong = false; }
+                out += c.hl ? '<span class="highlight">' : '</span>';
+                openHl = c.hl;
+            }
+            if (c.strong !== openStrong) {
+                out += c.strong ? '<strong>' : '</strong>';
+                openStrong = c.strong;
+            }
+            out += esc(c.ch);
+        }
+        if (openStrong) out += '</strong>';
+        if (openHl) out += '</span>';
+        return out;
+    }
+
+    // Wrap each sentence inside cleaned Part 02/03 Full Transcript lines while keeping <p>, speaker labels, (N), and .highlight
+    buildClickableTranscriptLinesHtml(cleanedLines, timedSentences, audioUrl, includeTip = true) {
+        const esc = (str) => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const safeAudio = esc(audioUrl);
+        const normChar = (c) => c.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').toLowerCase();
+        const skipToken = (chars, pos) => {
+            while (pos < chars.length && /\s/.test(chars[pos].ch)) pos++;
+            // Skip speaker prefix (e.g., M: or Julie Brooks:) outside the clickable sentence span
+            if (pos === 0) {
+                if (chars[pos] && chars[pos].strong) {
+                    let p = pos;
+                    while (p < chars.length && chars[p].strong) p++;
+                    while (p < chars.length && /\s/.test(chars[p].ch)) p++;
+                    return p;
+                }
+                const head = chars.slice(0, Math.min(30, chars.length)).map(c => c.ch).join('');
+                const spk = head.match(/^[A-Za-z][A-Za-z.\s]{0,24}:\s*/);
+                if (spk) return spk[0].length;
+            }
+            return pos;
+        };
+        const matchSentEnd = (chars, startPos, text) => {
+            const target = (text || '').replace(/\s+/g, ' ').trim();
+            if (!target) return -1;
+            let pos = startPos;
+            for (let t = 0; t < target.length; t++) {
+                if (/\s/.test(target[t])) continue;
+                const want = normChar(target[t]);
+                let found = -1;
+                for (let look = pos; look < Math.min(chars.length, pos + 14); look++) {
+                    if (normChar(chars[look].ch) === want) { found = look; break; }
+                }
+                if (found === -1) return -1;
+                pos = found + 1;
+            }
+            while (pos < chars.length && /[.!?"'\u2019\u201d)]/.test(chars[pos].ch)) pos++;
+            return pos;
+        };
+
+        let sIdx = 0;
+        const pHtmls = cleanedLines.map((line) => {
+            const chars = this.parseTranscriptLineChars(line);
+            let cursor = 0;
+            const out = [];
+            while (sIdx < timedSentences.length && cursor < chars.length) {
+                const startPos = cursor === 0 ? skipToken(chars, 0) : (() => {
+                    let p = cursor;
+                    while (p < chars.length && /\s/.test(chars[p].ch)) p++;
+                    return p;
+                })();
+                if (startPos >= chars.length) break;
+                const sent = timedSentences[sIdx];
+                // Allow leading inline (N) marker immediately before sentence text
+                let matchFrom = startPos;
+                if (chars[matchFrom] && chars[matchFrom].ch === '(') {
+                    const closeP = chars.findIndex((c, idx) => idx > matchFrom && c.ch === ')');
+                    if (closeP !== -1 && closeP - matchFrom <= 4) {
+                        matchFrom = closeP + 1;
+                        while (matchFrom < chars.length && /\s/.test(chars[matchFrom].ch)) matchFrom++;
+                    }
+                }
+                let endPos = matchSentEnd(chars, matchFrom, sent.text);
+                if (endPos === -1) break;
+                if (startPos > cursor) out.push(this.renderTranscriptCharSlice(chars, cursor, startPos));
+                const inner = this.renderTranscriptCharSlice(chars, startPos, endPos).trim();
+                out.push(`<span class="transcript-sentence" role="button" tabindex="0" data-audio="${safeAudio}" data-start="${sent.start}" data-end="${sent.end}" title="Nhấn để nghe câu này (${sent.start.toFixed(2)}s - ${sent.end.toFixed(2)}s)"><i class="fa-solid fa-volume-high transcript-sent-icon" aria-hidden="true"></i>${inner}</span>`);
+                cursor = endPos;
+                sIdx++;
+            }
+            if (cursor < chars.length) out.push(this.renderTranscriptCharSlice(chars, cursor, chars.length));
+            return `<p style="margin-bottom:10px;">${out.join('')}</p>`;
+        });
+
+        const tip = includeTip ? `<div class="transcript-audio-tip"><i class="fa-solid fa-headphones"></i> Nhấn vào câu bất kỳ để nghe đúng câu đó</div>` : '';
+        return `${tip}${pHtmls.join('')}`;
+    }
+
+    // Make extracted inline (N) snippets in Part 02/03 clickable by matching overlapping timed sentence(s)
+    buildClickableSnippetLinesHtml(cleanedSnippets, timedSentences, audioUrl) {
+        const esc = (str) => String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const safeAudio = esc(audioUrl);
+        const normWords = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\(\d+\)/g, ' ').replace(/\b(M|W|Man|Woman|Nam|Nữ):/gi, ' ').replace(/[\u2018\u2019]/g, "'").toLowerCase().match(/[a-z0-9']+/g) || [];
+        const pHtmls = cleanedSnippets.map((line) => {
+            const snipWords = normWords(line);
+            const snipStr = snipWords.join(' ');
+            if (!snipStr) return `<p style="margin-bottom:10px;">${line}</p>`;
+            const matched = [];
+            timedSentences.forEach((sent) => {
+                const sw = normWords(sent.text);
+                if (sw.length === 0) return;
+                const ss = sw.join(' ');
+                // Sentence starts inside snippet, snippet starts inside sentence, or strong phrase overlap
+                const probe = sw.slice(0, Math.min(4, sw.length)).join(' ');
+                const snipProbe = snipWords.slice(0, Math.min(4, snipWords.length)).join(' ');
+                if (ss.includes(snipStr) || snipStr.includes(ss) || (probe.length >= 6 && snipStr.includes(probe)) || (snipProbe.length >= 6 && ss.includes(snipProbe))) {
+                    matched.push(sent);
+                }
+            });
+            if (matched.length === 0) return `<p style="margin-bottom:10px;">${line}</p>`;
+            const st = matched[0].start;
+            const en = matched[matched.length - 1].end;
+            return `<p style="margin-bottom:10px;"><span class="transcript-sentence" role="button" tabindex="0" data-audio="${safeAudio}" data-start="${st}" data-end="${en}" title="Nhấn để nghe trích đoạn này (${st.toFixed(2)}s - ${en.toFixed(2)}s)"><i class="fa-solid fa-volume-high transcript-sent-icon" aria-hidden="true"></i>${line}</span></p>`;
+        });
+        return pHtmls.join('');
     }
 
     bindClickableTranscriptSentences(container) {
