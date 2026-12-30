@@ -2490,7 +2490,7 @@ class VstepApp {
                 out += escapeHtml(chars[k].ch);
             }
             if (openHl) out += '</span>';
-            return out.trim();
+            return out.replace(/<span class="highlight">(\s*)<\/span>/g, '$1').trim();
         };
 
         let cursor = 0;
@@ -2517,7 +2517,7 @@ class VstepApp {
 
             const innerHtml = endIdx > startIdx ? renderSlice(startIdx, endIdx) : escapeHtml(sent.text);
             spans.push(
-                `<span class="transcript-sentence" role="button" tabindex="0" data-audio="${safeAudio}" data-start="${sent.start}" data-end="${sent.end}" title="Nhấn để nghe câu này (${sent.start.toFixed(2)}s - ${sent.end.toFixed(2)}s)"><i class="fa-solid fa-volume-high transcript-sent-icon" aria-hidden="true"></i>${innerHtml}</span>`
+                `<span class="transcript-sentence" role="button" tabindex="0" data-audio="${safeAudio}" data-start="${sent.start}" data-end="${sent.end}" title="Nhấn để nghe câu này (${sent.start.toFixed(2)}s - ${sent.end.toFixed(2)}s)">${innerHtml}</span>`
             );
             cursor = Math.max(cursor, endIdx);
         });
@@ -2643,9 +2643,12 @@ class VstepApp {
                 }
                 let endPos = matchSentEnd(chars, matchFrom, sent.text);
                 if (endPos === -1) break;
-                if (startPos > cursor) out.push(this.renderTranscriptCharSlice(chars, cursor, startPos));
+                if (startPos > cursor) {
+                    const gap = this.renderTranscriptCharSlice(chars, cursor, startPos);
+                    out.push(gap.replace(/<span class="highlight">(\s*)<\/span>/g, '$1'));
+                }
                 const inner = this.renderTranscriptCharSlice(chars, startPos, endPos).trim();
-                out.push(`<span class="transcript-sentence" role="button" tabindex="0" data-audio="${safeAudio}" data-start="${sent.start}" data-end="${sent.end}" title="Nhấn để nghe câu này (${sent.start.toFixed(2)}s - ${sent.end.toFixed(2)}s)"><i class="fa-solid fa-volume-high transcript-sent-icon" aria-hidden="true"></i>${inner}</span>`);
+                out.push(`<span class="transcript-sentence" role="button" tabindex="0" data-audio="${safeAudio}" data-start="${sent.start}" data-end="${sent.end}" title="Nhấn để nghe câu này (${sent.start.toFixed(2)}s - ${sent.end.toFixed(2)}s)">${inner}</span>`);
                 cursor = endPos;
                 sIdx++;
             }
@@ -2681,7 +2684,7 @@ class VstepApp {
             if (matched.length === 0) return `<p style="margin-bottom:10px;">${line}</p>`;
             const st = matched[0].start;
             const en = matched[matched.length - 1].end;
-            return `<p style="margin-bottom:10px;"><span class="transcript-sentence" role="button" tabindex="0" data-audio="${safeAudio}" data-start="${st}" data-end="${en}" title="Nhấn để nghe trích đoạn này (${st.toFixed(2)}s - ${en.toFixed(2)}s)"><i class="fa-solid fa-volume-high transcript-sent-icon" aria-hidden="true"></i>${line}</span></p>`;
+            return `<p style="margin-bottom:10px;"><span class="transcript-sentence" role="button" tabindex="0" data-audio="${safeAudio}" data-start="${st}" data-end="${en}" title="Nhấn để nghe trích đoạn này (${st.toFixed(2)}s - ${en.toFixed(2)}s)">${line}</span></p>`;
         });
         return pHtmls.join('');
     }
