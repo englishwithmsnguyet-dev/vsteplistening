@@ -1875,7 +1875,7 @@ class DictationManager {
         this.stopClipMonitor();
         if (typeof requestAnimationFrame !== 'function') return;
         const tick = () => {
-            if (this.mode === 'full' && this.usingSlicedWav && this.clipAudio) {
+            if (!this.clipActive && this.mode === 'full' && this.usingSlicedWav && this.clipAudio) {
                 if (this.clipAudio.paused) {
                     this.clipRafId = null;
                     return;
@@ -1946,26 +1946,23 @@ class DictationManager {
             this.updateSentenceClipUI();
             return;
         }
-        // Async path (first click while decoding)
-        this.ensureCurrentSentenceWavClip().then(ready => {
-            if (ready && this.clipAudio) {
-                if (this.audio && !this.audio.paused) this.audio.pause();
-                this.clipActive = false;
-                this.clipAudio.playbackRate = this.currentSpeed;
-                this.clipAudio.loop = this.fullLoopSentence;
-                this.clipAudio.currentTime = 0;
-                this.clipAudio.play().catch(err => console.error('Sliced WAV play error:', err));
-                this.updateSentenceClipUI();
-            } else {
-                this.playAudioSlice(startSec, endSec);
-                this.updateSentenceClipUI();
-            }
-        });
+        // Background decode/slice so next click is sample-exact WAV; play synchronously via HTML5 now (autoplay-safe!)
+        this.ensureCurrentSentenceWavClip();
+        this.playAudioSlice(startSec, endSec);
+        this.updateSentenceClipUI();
     }
 
     toggleSentenceClipPlay() {
         const sent = this.activeSentences[this.currentSentenceIdx];
         if (!sent) return;
+
+        // If an HTML5 fallback slice is currently playing, pause/resume it directly before switching to WAV
+        if (this.clipActive && this.audio && !this.audio.paused) {
+            this.audio.pause();
+            this.stopClipMonitor();
+            this.updateSentenceClipUI();
+            return;
+        }
 
         // Synchronous fast-path if sliced WAV is already ready
         if (this.usingSlicedWav && this.clipAudio && this.currentClipKey === this.getCurrentClipKey() && this.clipAudio.src) {
@@ -1986,40 +1983,27 @@ class DictationManager {
             return;
         }
 
-        // Async path (first click while decoding)
-        this.ensureCurrentSentenceWavClip().then(ready => {
-            if (ready && this.clipAudio) {
-                if (this.audio && !this.audio.paused) this.audio.pause();
-                this.clipActive = false;
-                this.clipAudio.playbackRate = this.currentSpeed;
-                this.clipAudio.loop = this.fullLoopSentence;
-                this.clipAudio.currentTime = 0;
-                this.clipAudio.play().catch(err => console.error('Sliced WAV play error:', err));
-                this.updateSentenceClipUI();
-                return;
-            }
-
-            // Fallback to HTML5 audio seeking if WebAudio unavailable
-            if (!this.audio) return;
-            if (!this.audio.paused && this.clipActive) {
-                this.audio.pause();
-                this.stopClipMonitor();
-                this.updateSentenceClipUI();
-                return;
-            }
-            const inBounds = this.clipActive && this.audio.currentTime >= sent.start && this.audio.currentTime < sent.end - 0.12;
-            this.clipStart = sent.start;
-            this.clipEnd = sent.end;
-            this.clipActive = true;
-            this.audio.playbackRate = this.currentSpeed;
-            if (!inBounds) {
-                this.audio.currentTime = sent.start;
-            }
-            this.audio.play().then(() => {
-                this.startClipMonitor();
-            }).catch(() => {});
+        // Synchronous HTML5 fallback while WAV decodes in background (never await fetch before .play())
+        if (!this.audio) return;
+        if (!this.audio.paused && this.clipActive) {
+            this.audio.pause();
+            this.stopClipMonitor();
             this.updateSentenceClipUI();
-        });
+            return;
+        }
+        this.ensureCurrentSentenceWavClip();
+        const inBounds = this.clipActive && this.audio.currentTime >= sent.start && this.audio.currentTime < sent.end - 0.12;
+        this.clipStart = sent.start;
+        this.clipEnd = sent.end;
+        this.clipActive = true;
+        this.audio.playbackRate = this.currentSpeed;
+        if (!inBounds) {
+            this.audio.currentTime = sent.start;
+        }
+        this.audio.play().then(() => {
+            this.startClipMonitor();
+        }).catch(() => {});
+        this.updateSentenceClipUI();
     }
 
     updateSentenceClipUI() {
@@ -2036,7 +2020,7 @@ class DictationManager {
             ? `${this.currentLesson.id}:${this.currentSubIndex}:${this.currentSentenceIdx}:${sent.start}:${sent.end}`
             : '';
 
-        if (this.usingSlicedWav && this.clipAudio && this.currentClipKey === expectedKey) {
+        if (!this.clipActive && this.usingSlicedWav && this.clipAudio && this.currentClipKey === expectedKey) {
             const isPlaying = !this.clipAudio.paused;
             if (playIcon) playIcon.className = isPlaying ? 'fa-solid fa-pause' : 'fa-solid fa-play';
             if (playLabel) playLabel.textContent = isPlaying ? 'Tạm dừng' : `Nghe câu ${this.currentSentenceIdx + 1}`;
